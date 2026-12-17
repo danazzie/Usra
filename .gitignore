@@ -1,0 +1,12 @@
+# OS
+.DS_Store
+
+# Pitch material kept out of the repo
+*.pptx
+*.key
+*.pdf
+
+# Local tool output
+.archify/
+node_modules/
+.env
