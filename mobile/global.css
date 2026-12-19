@@ -1,0 +1,54 @@
+@import 'tailwindcss';
+@import 'uniwind';
+@import 'heroui-native/styles';
+
+@source './node_modules/heroui-native/lib';
+
+/* Usra design tokens, taken from the HTML prototype. Keep in step with src/theme/colors.ts. */
+@theme {
+  --font-normal: 'InstrumentSans_400Regular';
+  --font-medium: 'InstrumentSans_500Medium';
+  --font-semibold: 'InstrumentSans_600SemiBold';
+  --font-bold: 'InstrumentSans_700Bold';
+  --font-display: 'Lora_600SemiBold';
+
+  --color-soft: #f7f2ef;
+  --color-soft-2: #efe6e1;
+  --color-ink: #24121a;
+  --color-ink-2: #6b5a60;
+  --color-ink-3: #7a6a70;
+  --color-rule: #efe7e3;
+  --color-ring: #e3d6d0;
+  --color-wine: #7b1434;
+  --color-deep: #51162d;
+  --color-blush: #f3d9e2;
+  --color-blush-ink: #6a2a40;
+  --color-ivory: #fbf6ef;
+  --color-ok: #e1ebd7;
+  --color-ok-ink: #33501c;
+  --color-wait: #fbebcb;
+  --color-wait-ink: #6a4210;
+  --color-chat: #efeae3;
+  --color-chat-out: #dcf3d3;
+}
+
+/* HeroUI Native's own components pick up the brand through these. */
+@layer theme {
+  :root {
+    @variant light {
+      --background: #ffffff;
+      --foreground: #24121a;
+      --muted: #6b5a60;
+      --accent: #7b1434;
+      --accent-foreground: #ffffff;
+      --success: #33501c;
+      --success-foreground: #ffffff;
+      --separator: #efe7e3;
+      --radius: 1.125rem;
+    }
+    /* The app is light only for now; Uniwind needs every theme to define the same variables. */
+    @variant dark {
+      --radius: 1.125rem;
+    }
+  }
+}

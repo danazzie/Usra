@@ -8,6 +8,9 @@
 |---|---|
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Technical architecture: system overview, deployment, domain model, agents, approval envelopes, privacy, platform, evals and the phased build plan |
 | `Usra_Prototype (1).html` | Clickable web prototype with a fictional family, providers and insurer. Open it in a browser; nothing is sent anywhere |
+| [`mobile/`](mobile/README.md) | The demo app (Expo, React Native) with fictional data and scripted replies. Runs in Expo Go |
+| [`db/`](db/SCHEMA.md) | Phase 1 database schema, migrations and tests (PostgreSQL) |
+| `design/stitch/` | Screens exported from Google Stitch, for reference |
 
 ## Status
 
