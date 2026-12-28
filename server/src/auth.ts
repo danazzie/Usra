@@ -14,6 +14,12 @@ const emailSchema = z.string().trim().toLowerCase().email().max(254);
 
 export const authRoutes = new Hono();
 
+// USRA_DEMO_CODES=1 (the public web demo): the code for the two fictional demo accounts comes back
+// in the reply and shows on screen, so a visitor can try Usra without the server's logs. Never for
+// any other address, so a real account's code is still only sent to its owner.
+const DEMO_EMAILS = new Set(['sara@usra-demo.test', 'mama@usra-demo.test']);
+const showsDemoCode = (email: string) => process.env.USRA_DEMO_CODES === '1' && DEMO_EMAILS.has(email);
+
 /** Step 1: send a 6-digit code. On the Mac it is printed in the server log. */
 authRoutes.post('/start', async (c) => {
   const parsed = z.object({ email: emailSchema }).safeParse(await c.req.json().catch(() => null));
@@ -23,7 +29,7 @@ authRoutes.post('/start', async (c) => {
   await tx(null, (db) => db.query('SELECT usra.auth_start_email_login($1, $2)', [email, sha256(code)]));
   // TODO(cloud): send by email instead. Never log codes outside local development.
   console.log(`\n  Sign-in code for ${email}: ${code}\n`);
-  return c.json({ sent: true });
+  return c.json(showsDemoCode(email) ? { sent: true, demoCode: code } : { sent: true });
 });
 
 /** Step 2: check the code; returns a session token (only its hash is stored). */

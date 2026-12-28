@@ -16,10 +16,12 @@ export default function SignInScreen() {
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
   const [sentTo, setSentTo] = useState<string | null>(null);
+  // Only the fictional demo accounts on the web demo get their code back (USRA_DEMO_CODES on the server).
+  const [demoCode, setDemoCode] = useState<string | null>(null);
 
   const send = useMutation({
-    mutationFn: () => api('/auth/start', { body: { email } }),
-    onSuccess: () => { setSentTo(email.trim().toLowerCase()); setCode(''); },
+    mutationFn: () => api<{ sent: boolean; demoCode?: string }>('/auth/start', { body: { email } }),
+    onSuccess: (r) => { setSentTo(email.trim().toLowerCase()); setCode(''); setDemoCode(r.demoCode ?? null); },
   });
   const check = useMutation({
     mutationFn: () => api<{ token: string }>('/auth/finish', { body: { email: sentTo, code } }),
@@ -48,12 +50,22 @@ export default function SignInScreen() {
             />
             <InlineError error={send.error} />
             <View className="mt-6 flex-row"><ActionButton label={send.isPending ? 'Sending…' : 'Send code'} onPress={() => !send.isPending && send.mutate()} /></View>
-            <Text className="mt-6 text-start font-normal text-[13.5px] leading-5 text-ink-3">Demo family: sara@usra-demo.test or mama@usra-demo.test. On the Mac the code appears in the server’s window; on the web version, in the project’s Vercel logs.</Text>
+            <Text className="mt-6 text-start font-normal text-[13.5px] leading-5 text-ink-3">Demo family: sara@usra-demo.test or mama@usra-demo.test. On the web demo the code shows on the next screen; on the Mac it appears in the server’s window.</Text>
           </>
         ) : (
           <>
             <Text accessibilityRole="header" className="mb-2 text-start font-display text-[28px] leading-[34px] text-ink">Enter your code</Text>
-            <Text className="mb-8 text-start font-normal text-base leading-[22px] text-ink-2">We sent a 6-digit code to {sentTo}. It works for 10 minutes.</Text>
+            {demoCode ? (
+              <View className="mb-8">
+                <Text className="text-start font-normal text-base leading-[22px] text-ink-2">{sentTo} is a demo account, so here is its code. It works for 10 minutes.</Text>
+                <View className="mt-3 flex-row items-center gap-3 self-start rounded-2xl bg-soft px-4 py-3">
+                  <Text accessibilityLabel={`Demo code ${demoCode.split('').join(' ')}`} className="font-semibold text-[26px] tracking-[6px] text-ink">{demoCode}</Text>
+                  <ActionButton quiet label="Use it" onPress={() => setCode(demoCode)} />
+                </View>
+              </View>
+            ) : (
+              <Text className="mb-8 text-start font-normal text-base leading-[22px] text-ink-2">We sent a 6-digit code to {sentTo}. It works for 10 minutes.</Text>
+            )}
             <TextField
               label="Code"
               value={code}
