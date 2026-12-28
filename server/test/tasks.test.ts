@@ -200,3 +200,12 @@ test('Booking agent (LangGraph): no at the approval stops the task and sends not
   assert.equal(after.exchange.length, 0, 'nothing was sent to the clinic');
   assert.equal((await admin.query(`SELECT taken_at FROM usra.counterparty_slots WHERE id = $1`, [slot.id])).rows[0].taken_at, null);
 });
+
+test('Asking twice to book the same thing opens the request already under way', async () => {
+  const first = await sara('/tasks/booking', { personId: OMAR, need: 'Hearing test' });
+  const again = await sara('/tasks/booking', { personId: OMAR, need: 'hearing test' });
+  assert.equal(first.status, 201);
+  assert.equal(again.body.id, first.body.id);
+  const n = (await admin.query(`SELECT count(*)::int AS n FROM usra.tasks WHERE person_id = $1 AND lower(need) = 'hearing test'`, [OMAR])).rows[0].n;
+  assert.equal(n, 1);
+});

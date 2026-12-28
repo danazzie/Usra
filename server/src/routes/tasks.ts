@@ -100,6 +100,11 @@ taskRoutes.post('/booking', async (c) => {
       if (open) return open.id as string;
     }
     if (!need) throw bad('Say what to book.');
+    // Asking twice (a second tap, or the same need from another screen) opens the request already under way.
+    const same = (await db.query(
+      `SELECT id FROM usra.tasks WHERE person_id = $1 AND kind = 'booking' AND status IN ('open', 'waiting') AND lower(need) = lower($2)
+       ORDER BY created_at LIMIT 1`, [personId, need])).rows[0];
+    if (same) return same.id as string;
     const row = (await db.query(
       `INSERT INTO usra.tasks (household_id, person_id, kind, title, need, counterparty_kind, due_by, source_event_id, created_by_user_id)
        VALUES ($1, $2, 'booking', $3, $4, $5, $6, $7, $8) RETURNING id`,

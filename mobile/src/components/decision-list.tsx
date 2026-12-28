@@ -18,7 +18,7 @@ export function DecisionList({ decisions, onReview, showChannel }: {
     <View className="mx-5 mt-5 bg-blush px-4" style={{ borderRadius: 22 }}>
       {decisions.map(({ who, topic, channel, question, href }, index) => (
         <PressableFeedback
-          key={topic}
+          key={String(href)}
           onPress={() => onReview(href)}
           accessibilityRole="button"
           accessibilityLabel={`${name(who)}, ${topic}. ${question} Review`}
