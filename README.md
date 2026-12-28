@@ -59,7 +59,7 @@ On Vercel:
 - The server connects as the Neon owner and switches to `usra_app` or `usra_worker` in every transaction (`SET LOCAL ROLE`), so row-level security works as it does on the Mac.
 - Uploaded files are stored in the database (`usra_files.stored_files`), because functions keep no files.
 - An upload's reply waits for the reading to finish.
-- Sign-in codes appear in the project's Vercel logs (**Logs**), as they do in the server window on the Mac.
+- Sign-in codes appear in the project's Vercel logs (**Logs**), as they do in the server window on the Mac. With `USRA_DEMO_CODES=1` (set on the live demo), the two fictional demo accounts, `sara@usra-demo.test` and `mama@usra-demo.test`, get their code on screen instead; every other address still only gets it by email or in the logs.
 - Previews use the same database unless Neon's preview branches are switched on.
 
 ## Status
