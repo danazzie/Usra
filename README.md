@@ -7,7 +7,7 @@
 | Path | What it is |
 |---|---|
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Technical architecture: system overview, deployment, domain model, agents, approval envelopes, privacy, platform, evals and the phased build plan |
-| `Usra_Prototype (1).html` | Clickable web prototype with a fictional family, providers and insurer. Open it in a browser; nothing is sent anywhere |
+| [`prototype/`](prototype/index.html) | Clickable web prototype with a fictional family, providers and insurer, matching what the MVP does (Ask Usra with sources, document reading, booking with approval, vaccines and check-ups). Open it in a browser; nothing is sent anywhere |
 | [`mobile/`](mobile/README.md) | The app (Expo, React Native). Runs in Expo Go |
 | [`server/`](server/) | The MVP server (Node, Hono): sign-in, records, Inbox reading, Usra chat with document search (RAG), approvals and the booking agent (LangGraph), prevention reminders, an MCP server |
 | [`docs/MVP_PLAN.md`](docs/MVP_PLAN.md) · [`docs/DEMO.md`](docs/DEMO.md) | The MVP build plan, and the run-through for showing it |
@@ -34,6 +34,33 @@ cd mobile && npm install && npx expo start  # scan the QR code with Expo Go
 **MCP server:** `cd server && npm run mcp:token -- sara@usra-demo.test`, put the token in `USRA_TOKEN`, then `npm run mcp` (or let Claude Code start it from `.mcp.json`). Evals: `npm run evals -- chat|docs` (calls Claude, with a budget cap) and `npm run evals:rag` (free).
 
 Sign in as `sara@usra-demo.test` (or `mama@usra-demo.test`). To start the demo over, use **Family → Start the demo again**, or `scripts/db.sh reset`. Tests: `cd server && npm test` (needs the server running).
+
+## Deploy (Vercel)
+
+Every push to `main` deploys to production, and every pull request gets its own preview link. Vercel runs [`scripts/vercel-build.sh`](scripts/vercel-build.sh) (from [`vercel.json`](vercel.json)), which:
+
+- applies new migrations to the database and seeds the demo family once;
+- builds the app's web version, served at `/`;
+- copies the prototype, served at `/prototype`;
+- bundles the server into one function, served at `/api`.
+
+To set it up once:
+
+1. Sign in at vercel.com with GitHub and import `danazzie/Usra`. Keep the defaults: `vercel.json` sets the build.
+2. In the project, **Storage → Create → Neon** (Postgres), connected to Production and Preview. It adds `DATABASE_URL` and `DATABASE_URL_UNPOOLED`. pgvector is available on Neon, and the migrations enable it.
+3. In **Settings → Environment Variables**, add:
+   - `USRA_EMBEDDINGS=off`. The 140 MB model doesn't fit in a function, so search uses keywords.
+   - `USRA_FAKE_CLAUDE=1`. Nothing is spent. Instead, add `ANTHROPIC_API_KEY` for real reading and chat.
+   - Optionally `LANGSMITH_TRACING`, `LANGSMITH_API_KEY` and `LANGSMITH_PROJECT`.
+4. Redeploy.
+
+On Vercel:
+
+- The server connects as the Neon owner and switches to `usra_app` or `usra_worker` in every transaction (`SET LOCAL ROLE`), so row-level security works as it does on the Mac.
+- Uploaded files are stored in the database (`usra_files.stored_files`), because functions keep no files.
+- An upload's reply waits for the reading to finish.
+- Sign-in codes appear in the project's Vercel logs (**Logs**), as they do in the server window on the Mac.
+- Previews use the same database unless Neon's preview branches are switched on.
 
 ## Status
 

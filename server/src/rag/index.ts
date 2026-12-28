@@ -81,8 +81,9 @@ async function searchRun(db: Db, question: string, k = 4, mode: SearchMode = 'hy
                    WHERE i.status <> 'rejected'`;
   const ranked: Passage[][] = [];
   if (mode !== 'keyword') {
-    const [q] = await embed([question], 'query');
-    ranked.push((await db.query(`${select} AND c.embedding IS NOT NULL ORDER BY c.embedding <=> $1::public.vector LIMIT ${CANDIDATES}`, [asVector(q)])).rows);
+    // Hybrid carries on with keywords alone when embeddings are off or fail; vector-only does not.
+    const q = await embed([question], 'query').then(([v]) => v, (error) => { if (mode === 'vector') throw error; return null; });
+    if (q) ranked.push((await db.query(`${select} AND c.embedding IS NOT NULL ORDER BY c.embedding <=> $1::public.vector LIMIT ${CANDIDATES}`, [asVector(q)])).rows);
   }
   if (mode !== 'vector') {
     const words = [...new Set(question.toLowerCase().match(/[\p{L}\p{N}]{2,}/gu) ?? [])].join(' | ');

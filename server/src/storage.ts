@@ -3,6 +3,7 @@ import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import { config } from './config.ts';
+import { inCloud, ownerQuery } from './db.ts';
 
 /** Files live under storage/<household id>/<inbox item id>.<ext>. The key is checked to stay inside. */
 const fullPath = (objectKey: string) => {
@@ -13,13 +14,26 @@ const fullPath = (objectKey: string) => {
 
 export const sha256 = (data: Buffer) => createHash('sha256').update(data).digest();
 
+// In the cloud (Vercel) there is no lasting disk, so the bytes go in the database instead.
 export async function saveFile(objectKey: string, data: Buffer) {
+  if (inCloud) {
+    await ownerQuery('INSERT INTO usra_files.stored_files (object_key, data) VALUES ($1, $2)', [objectKey, data]);
+    return;
+  }
   const full = fullPath(objectKey);
   await mkdir(path.dirname(full), { recursive: true });
   await writeFile(full, data, { flag: 'wx' });
 }
-export const readStored = (objectKey: string) => readFile(fullPath(objectKey));
-export const deleteStored = (objectKey: string) => rm(fullPath(objectKey), { force: true });
+export async function readStored(objectKey: string): Promise<Buffer> {
+  if (!inCloud) return readFile(fullPath(objectKey));
+  const r = await ownerQuery<{ data: Buffer }>('SELECT data FROM usra_files.stored_files WHERE object_key = $1', [objectKey]);
+  if (!r.rows[0]) throw new Error('stored file not found');
+  return r.rows[0].data;
+}
+export async function deleteStored(objectKey: string) {
+  if (inCloud) await ownerQuery('DELETE FROM usra_files.stored_files WHERE object_key = $1', [objectKey]);
+  else await rm(fullPath(objectKey), { force: true });
+}
 
 export const extensionFor: Record<string, string> = {
   'application/pdf': 'pdf', 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif', 'text/plain': 'txt',

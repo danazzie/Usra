@@ -10,6 +10,7 @@ import { asUser, type Db } from '../db.ts';
 import { bad, notFound } from '../errors.ts';
 import { can, listPeople } from '../people.ts';
 import { samples, type SampleId } from '../samples.ts';
+import { afterReply } from '../background.ts';
 import { deleteStored, extensionFor, fileLink, saveFile, sha256 } from '../storage.ts';
 import { localDate } from './week.ts';
 
@@ -103,7 +104,7 @@ async function addDocument(userId: string, file: { data: Buffer; type: string; n
     }
     return { id };
   });
-  if ('id' in result && result.id) void readDocument(result.id, userId);
+  if ('id' in result && result.id) await afterReply(() => readDocument(result.id, userId));
   return result;
 }
 
@@ -185,7 +186,7 @@ inboxRoutes.post('/:id/read', async (c) => {
     if (row.status !== 'received' && !stuck) throw bad('Usra has already read this one.');
     if (stuck) await db.query(`UPDATE usra.inbox_items SET status = 'received' WHERE id = $1`, [id]);
   });
-  void readDocument(id, userId);
+  await afterReply(() => readDocument(id, userId));
   return c.json({ ok: true });
 });
 

@@ -48,7 +48,7 @@ export default function SignInScreen() {
             />
             <InlineError error={send.error} />
             <View className="mt-6 flex-row"><ActionButton label={send.isPending ? 'Sending…' : 'Send code'} onPress={() => !send.isPending && send.mutate()} /></View>
-            <Text className="mt-6 text-start font-normal text-[13.5px] leading-5 text-ink-3">Demo family: sara@usra-demo.test or mama@usra-demo.test. While Usra runs on your Mac, the code appears in the server’s window.</Text>
+            <Text className="mt-6 text-start font-normal text-[13.5px] leading-5 text-ink-3">Demo family: sara@usra-demo.test or mama@usra-demo.test. On the Mac the code appears in the server’s window; on the web version, in the project’s Vercel logs.</Text>
           </>
         ) : (
           <>

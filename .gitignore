@@ -18,3 +18,4 @@ server/.models/
 
 # The fictional sample documents the evals read
 !server/evals/documents/*.pdf
+.vercel/
