@@ -13,7 +13,7 @@ import { HeroUINativeProvider } from 'heroui-native';
 import { useEffect } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
-import { DemoProvider } from '@/state/demo-state';
+import { SessionProvider, useSession } from '@/state/session';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -36,11 +36,26 @@ export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <HeroUINativeProvider>
-        <DemoProvider>
+        <SessionProvider>
           <StatusBar style="dark" />
-          <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: '#FFFFFF' } }} />
-        </DemoProvider>
+          <RootNavigator />
+        </SessionProvider>
       </HeroUINativeProvider>
     </GestureHandlerRootView>
+  );
+}
+
+function RootNavigator() {
+  const { status } = useSession();
+  if (status === 'loading') return null;
+  return (
+    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: '#FFFFFF' } }}>
+      <Stack.Protected guard={status === 'signedIn'}>
+        <Stack.Screen name="(app)" />
+      </Stack.Protected>
+      <Stack.Protected guard={status === 'signedOut'}>
+        <Stack.Screen name="sign-in" />
+      </Stack.Protected>
+    </Stack>
   );
 }

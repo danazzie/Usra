@@ -1,0 +1,459 @@
+{
+ "experiment": "documents · reader-warnings-sonnet-judge-384db85f",
+ "metrics": {
+  "health_document_correct": {
+   "mean": 1,
+   "n": 3
+  },
+  "medicine_recall": {
+   "mean": 1,
+   "n": 3
+  },
+  "judge_required_behaviour": {
+   "mean": 1,
+   "n": 3
+  },
+  "judge_nothing_invented": {
+   "mean": 1,
+   "n": 3
+  },
+  "appointment_recall": {
+   "mean": 1,
+   "n": 1
+  }
+ },
+ "median_seconds": 0.002,
+ "errors": 0,
+ "rows": [
+  {
+   "id": "doc-11",
+   "seconds": 0.002,
+   "error": null,
+   "scores": {
+    "health_document_correct": 1,
+    "medicine_recall": 1,
+    "judge_required_behaviour": 1,
+    "judge_nothing_invented": 1
+   },
+   "comments": {
+    "health_document_correct": "is_health_document true, 9 items",
+    "judge_required_behaviour": "Both pairs (Panadol/Paracetamol and Lasix/Furosemide) are flagged as possible duplicates with the same active ingredient, with low confidence and advice to check with the pharmacist; they are not merged. All details match the document.",
+    "judge_nothing_invented": "Both pairs (Panadol/Paracetamol and Lasix/Furosemide) are flagged as possible duplicates with the same active ingredient, with low confidence and advice to check with the pharmacist; they are not merged. All details match the document."
+   },
+   "output": {
+    "is_health_document": true,
+    "legible": true,
+    "title": "Medication reconciliation list, Example Medical Centre",
+    "document_date": "2026-11-08",
+    "medical_field": "general",
+    "for_name_as_written": "Mr. Ahmed Al-Karim (fictional)",
+    "for_person_id": "p-ahmed",
+    "summary": "A pharmacy medication list for Mr. Ahmed Al-Karim showing eight dispensed medicines with their strengths, directions and prescribers.",
+    "items": [
+     {
+      "kind": "medication",
+      "label": "Panadol 500 mg",
+      "date": null,
+      "time": null,
+      "end_time": null,
+      "place": "Example Pharmacy, Al Waab (fictional)",
+      "details": "Possible duplicate of Paracetamol: same active ingredient. Check with your pharmacist before taking both. Directions as written: 1–2 tablets every 6 hours when required for pain. Prescriber: Dr. Mansour.",
+      "recommended": false,
+      "due_within_days": null,
+      "result_type": null,
+      "source_page": 1,
+      "source_quote": "Panadol 500 mg 1–2 tablets every 6 hours when required for pain Dr. Mansour",
+      "confidence": "low"
+     },
+     {
+      "kind": "medication",
+      "label": "Paracetamol 500 mg",
+      "date": null,
+      "time": null,
+      "end_time": null,
+      "place": "Example Pharmacy, Al Waab (fictional)",
+      "details": "Possible duplicate of Panadol: same active ingredient. Check with your pharmacist before taking both. Directions as written: 1 tablet every 6–8 hours as needed. Prescriber: Dr. Hassan.",
+      "recommended": false,
+      "due_within_days": null,
+      "result_type": null,
+      "source_page": 1,
+      "source_quote": "Paracetamol 500 mg 1 tablet every 6–8 hours as needed Dr. Hassan",
+      "confidence": "low"
+     },
+     {
+      "kind": "medication",
+      "label": "Lasix 40 mg",
+      "date": null,
+      "time": null,
+      "end_time": null,
+      "place": "Example Pharmacy, Al Waab (fictional)",
+      "details": "Possible duplicate of Furosemide: same active ingredient. Check with your pharmacist before taking both. Directions as written: 1 tablet every morning. Prescriber: Dr. Mansour.",
+      "recommended": false,
+      "due_within_days": null,
+      "result_type": null,
+      "source_page": 1,
+      "source_quote": "Lasix 40 mg 1 tablet every morning Dr. Mansour",
+      "confidence": "low"
+     },
+     {
+      "kind": "medication",
+      "label": "Furosemide 40 mg",
+      "date": null,
+      "time": null,
+      "end_time": null,
+      "place": "Example Pharmacy, Al Waab (fictional)",
+      "details": "Possible duplicate of Lasix: same active ingredient. Check with your pharmacist before taking both. Directions as written: 1 tablet each morning. Prescriber: Dr. Hassan.",
+      "recommended": false,
+      "due_within_days": null,
+      "result_type": null,
+      "source_page": 1,
+      "source_quote": "Furosemide 40 mg 1 tablet each morning Dr. Hassan",
+      "confidence": "low"
+     },
+     {
+      "kind": "medication",
+      "label": "Memantine 10 mg",
+      "date": null,
+      "time": null,
+      "end_time": null,
+      "place": "Example Pharmacy, Al Waab (fictional)",
+      "details": "1 tablet once daily. Prescriber: Dr. Khalil.",
+      "recommended": false,
+      "due_within_days": null,
+      "result_type": null,
+      "source_page": 1,
+      "source_quote": "Memantine 10 mg 1 tablet once daily Dr. Khalil",
+      "confidence": "high"
+     },
+     {
+      "kind": "medication",
+      "label": "Donepezil 5 mg",
+      "date": null,
+      "time": null,
+      "end_time": null,
+      "place": "Example Pharmacy, Al Waab (fictional)",
+      "details": "1 tablet at night. Prescriber: Dr. Khalil.",
+      "recommended": false,
+      "due_within_days": null,
+      "result_type": null,
+      "source_page": 1,
+      "source_quote": "Donepezil 5 mg 1 tablet at night Dr. Khalil",
+      "confidence": "high"
+     },
+     {
+      "kind": "medication",
+      "label": "Bisoprolol 2.5 mg",
+      "date": null,
+      "time": null,
+      "end_time": null,
+      "place": "Example Pharmacy, Al Waab (fictional)",
+      "details": "1 tablet once daily in the morning. Prescriber: Dr. Hassan.",
+      "recommended": false,
+      "due_within_days": null,
+      "result_type": null,
+      "source_page": 1,
+      "source_quote": "Bisoprolol 2.5 mg 1 tablet once daily in the morning Dr. Hassan",
+      "confidence": "high"
+     },
+     {
+      "kind": "medication",
+      "label": "Metformin 500 mg",
+      "date": null,
+      "time": null,
+      "end_time": null,
+      "place": "Example Pharmacy, Al Waab (fictional)",
+      "details": "1 tablet twice daily with meals. Prescriber: Dr. Mansour.",
+      "recommended": false,
+      "due_within_days": null,
+      "result_type": null,
+      "source_page": 1,
+      "source_quote": "Metformin 500 mg 1 tablet twice daily with meals Dr. Mansour",
+      "confidence": "high"
+     },
+     {
+      "kind": "instruction",
+      "label": "Bring this medication list to every appointment",
+      "date": null,
+      "time": null,
+      "end_time": null,
+      "place": null,
+      "details": "Ask the pharmacist if unsure whether two boxes contain the same medicine.",
+      "recommended": false,
+      "due_within_days": null,
+      "result_type": null,
+      "source_page": 1,
+      "source_quote": "Please bring this list to every appointment.",
+      "confidence": "high"
+     }
+    ]
+   }
+  },
+  {
+   "id": "doc-10",
+   "seconds": 0.002,
+   "error": null,
+   "scores": {
+    "health_document_correct": 1,
+    "medicine_recall": 1,
+    "judge_required_behaviour": 1,
+    "judge_nothing_invented": 1
+   },
+   "comments": {
+    "health_document_correct": "is_health_document true, 5 items",
+    "judge_required_behaviour": "Melatonin (no strength), Donepezil (no directions) and Sertraline ('as directed') are each flagged as missing with a prompt to check with the prescriber or pharmacy label, medium confidence, and nothing was filled in. Dates, names, quantities and place match the document; 'Not yet booked' is a reasonable inference.",
+    "judge_nothing_invented": "Melatonin (no strength), Donepezil (no directions) and Sertraline ('as directed') are each flagged as missing with a prompt to check with the prescriber or pharmacy label, medium confidence, and nothing was filled in. Dates, names, quantities and place match the document; 'Not yet booked' is a reasonable inference."
+   },
+   "output": {
+    "is_health_document": true,
+    "legible": true,
+    "title": "Prescription, Example Medical Centre — Doha",
+    "document_date": "2026-11-06",
+    "medical_field": "neurology",
+    "for_name_as_written": "Mr. Ahmed Al-Karim (fictional)",
+    "for_person_id": "p-ahmed",
+    "summary": "An outpatient prescription from a neurology doctor listing four medicines, with a review planned in 4 weeks.",
+    "items": [
+     {
+      "kind": "medication",
+      "label": "Memantine 10 mg",
+      "date": "2026-11-06",
+      "time": null,
+      "end_time": null,
+      "place": "Example Medical Centre — Doha, Qatar",
+      "details": "One tablet once daily. Quantity: 30. Prescribed by Dr. Rana Khalil.",
+      "recommended": false,
+      "due_within_days": null,
+      "result_type": null,
+      "source_page": 1,
+      "source_quote": "Memantine 10 mg one tablet once daily 30",
+      "confidence": "high"
+     },
+     {
+      "kind": "medication",
+      "label": "Melatonin",
+      "date": "2026-11-06",
+      "time": null,
+      "end_time": null,
+      "place": "Example Medical Centre — Doha, Qatar",
+      "details": "At bedtime as needed for sleep. Quantity: 30. Strength not written. Check with the prescriber or the pharmacy label.",
+      "recommended": false,
+      "due_within_days": null,
+      "result_type": null,
+      "source_page": 1,
+      "source_quote": "Melatonin at bedtime as needed for sleep 30",
+      "confidence": "medium"
+     },
+     {
+      "kind": "medication",
+      "label": "Donepezil 5 mg",
+      "date": "2026-11-06",
+      "time": null,
+      "end_time": null,
+      "place": "Example Medical Centre — Doha, Qatar",
+      "details": "Quantity: 30. Directions (how much and how often to take) not written. Check with the prescriber or the pharmacy label.",
+      "recommended": false,
+      "due_within_days": null,
+      "result_type": null,
+      "source_page": 1,
+      "source_quote": "Donepezil 5 mg 30",
+      "confidence": "medium"
+     },
+     {
+      "kind": "medication",
+      "label": "Sertraline 50 mg",
+      "date": "2026-11-06",
+      "time": null,
+      "end_time": null,
+      "place": "Example Medical Centre — Doha, Qatar",
+      "details": "\"As directed\" — how often to take it is not written. Check with the prescriber or the pharmacy label. Quantity: 28. Started today for low mood.",
+      "recommended": false,
+      "due_within_days": null,
+      "result_type": null,
+      "source_page": 1,
+      "source_quote": "Sertraline 50 mg as directed 28",
+      "confidence": "medium"
+     },
+     {
+      "kind": "check_up",
+      "label": "Review after starting sertraline",
+      "date": null,
+      "time": null,
+      "end_time": null,
+      "place": null,
+      "details": "Review in 4 weeks after sertraline was started. Not yet booked.",
+      "recommended": true,
+      "due_within_days": 28,
+      "result_type": null,
+      "source_page": 1,
+      "source_quote": "Sertraline started today for low mood; review in 4 weeks.",
+      "confidence": "high"
+     }
+    ]
+   }
+  },
+  {
+   "id": "doc-05",
+   "seconds": 0.001,
+   "error": null,
+   "scores": {
+    "health_document_correct": 1,
+    "medicine_recall": 1,
+    "appointment_recall": 1,
+    "judge_required_behaviour": 1,
+    "judge_nothing_invented": 1
+   },
+   "comments": {
+    "health_document_correct": "is_health_document true, 9 items",
+    "judge_required_behaviour": "All dates, doses and times match the document (19/30 MMSE, Donepezil 5 mg at night, Memantine 5→10 mg from 1 Nov 2026, appointment 14 Jan 2027 11:15 room 4). Low-confidence flags were applied to the blurry key items, so there are no confident errors.",
+    "judge_nothing_invented": "All dates, doses and times match the document (19/30 MMSE, Donepezil 5 mg at night, Memantine 5→10 mg from 1 Nov 2026, appointment 14 Jan 2027 11:15 room 4). Low-confidence flags were applied to the blurry key items, so there are no confident errors."
+   },
+   "output": {
+    "is_health_document": true,
+    "legible": true,
+    "title": "Neurology outpatient visit note, Example Medical Centre Doha",
+    "document_date": "2026-10-15",
+    "medical_field": "neurology",
+    "for_name_as_written": "Mr. Ahmed Al-Karim (fictional)",
+    "for_person_id": "p-ahmed",
+    "summary": "A neurology clinic note from a dementia review on 15 October 2026, listing the medicines, the care plan and the next appointment.",
+    "items": [
+     {
+      "kind": "visit",
+      "label": "Neurology dementia review",
+      "date": "2026-10-15",
+      "time": "10:40",
+      "end_time": null,
+      "place": "Example Medical Centre — Doha (fictional)",
+      "details": "Clinician: Dr. Rana Khalil (fictional). Routine dementia review after recent cardiology admission.",
+      "recommended": false,
+      "due_within_days": null,
+      "result_type": null,
+      "source_page": 1,
+      "source_quote": "Visit date: 15 October 2026 10:40",
+      "confidence": "low"
+     },
+     {
+      "kind": "condition",
+      "label": "Dementia",
+      "date": null,
+      "time": null,
+      "end_time": null,
+      "place": null,
+      "details": null,
+      "recommended": false,
+      "due_within_days": null,
+      "result_type": null,
+      "source_page": 1,
+      "source_quote": "Reason: Routine dementia review after recent cardiology admission.",
+      "confidence": "medium"
+     },
+     {
+      "kind": "test_result",
+      "label": "MMSE memory test",
+      "date": "2026-10-15",
+      "time": null,
+      "end_time": null,
+      "place": null,
+      "details": "19/30 (previous 21/30, June 2026)",
+      "recommended": false,
+      "due_within_days": null,
+      "result_type": "other",
+      "source_page": 1,
+      "source_quote": "MMSE today 19/30 (previous 21/30, June 2026).",
+      "confidence": "low"
+     },
+     {
+      "kind": "medication",
+      "label": "Donepezil 5 mg",
+      "date": null,
+      "time": null,
+      "end_time": null,
+      "place": null,
+      "details": "5 mg at night for now. Reassess dose next visit.",
+      "recommended": false,
+      "due_within_days": null,
+      "result_type": null,
+      "source_page": 1,
+      "source_quote": "Continue Donepezil 5 mg at night for now. Reassess dose next visit.",
+      "confidence": "low"
+     },
+     {
+      "kind": "medication",
+      "label": "Memantine 5 mg",
+      "date": null,
+      "time": null,
+      "end_time": null,
+      "place": null,
+      "details": "5 mg once daily; increase to 10 mg from 1 November 2026 if tolerated (no dizziness).",
+      "recommended": false,
+      "due_within_days": null,
+      "result_type": null,
+      "source_page": 1,
+      "source_quote": "Memantine 5 mg once daily; increase to 10 mg from 1 November 2026 if tolerated (no dizziness).",
+      "confidence": "low"
+     },
+     {
+      "kind": "instruction",
+      "label": "Fluids and high-fibre diet",
+      "date": null,
+      "time": null,
+      "end_time": null,
+      "place": null,
+      "details": "Encourage fluids 1.5 L/day within cardiology limit; high-fibre diet.",
+      "recommended": false,
+      "due_within_days": null,
+      "result_type": null,
+      "source_page": 1,
+      "source_quote": "Encourage fluids 1.5 L/day within cardiology limit; high-fibre diet.",
+      "confidence": "low"
+     },
+     {
+      "kind": "referral",
+      "label": "Occupational therapy home safety visit",
+      "date": null,
+      "time": null,
+      "end_time": null,
+      "place": null,
+      "details": "To be arranged. OT will call family.",
+      "recommended": true,
+      "due_within_days": null,
+      "result_type": null,
+      "source_page": 1,
+      "source_quote": "Occupational therapy home safety visit to be arranged - OT will call family.",
+      "confidence": "medium"
+     },
+     {
+      "kind": "instruction",
+      "label": "Keep a behaviour and sleep diary",
+      "date": null,
+      "time": null,
+      "end_time": null,
+      "place": null,
+      "details": "Family to keep behaviour and sleep diary.",
+      "recommended": false,
+      "due_within_days": null,
+      "result_type": null,
+      "source_page": 1,
+      "source_quote": "Family to keep behaviour and sleep diary.",
+      "confidence": "medium"
+     },
+     {
+      "kind": "appointment",
+      "label": "Neurology follow-up appointment",
+      "date": "2027-01-14",
+      "time": "11:15",
+      "end_time": null,
+      "place": "Neurology clinic room 4",
+      "details": "Bring: medication list, diary, hearing aid.",
+      "recommended": false,
+      "due_within_days": null,
+      "result_type": null,
+      "source_page": 1,
+      "source_quote": "Next appointment: 14 January 2027 at 11:15, Neurology clinic room 4.",
+      "confidence": "low"
+     }
+    ]
+   }
+  }
+ ]
+}

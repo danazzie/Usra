@@ -1,14 +1,13 @@
-import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { Button, PressableFeedback } from 'heroui-native';
 import type { ReactNode } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { portraits } from '@/components/art';
+import { Avatar } from '@/components/avatar';
 import { Icon } from '@/components/icons';
-import { people, type PersonId } from '@/data/demo';
-import { colors, personColors } from '@/theme/colors';
+import { usePeople } from '@/state/people';
+import { colors } from '@/theme/colors';
 
 type ScreenProps = {
   children: ReactNode;
@@ -58,13 +57,12 @@ export function Title({ children, note }: { children: ReactNode; note?: string }
   );
 }
 
-export function ForPerson({ who, children }: { who: PersonId; children?: ReactNode }) {
+export function ForPerson({ who, children }: { who: string; children?: ReactNode }) {
+  const { name } = usePeople();
   return (
     <View className="flex-row items-center gap-2 px-5 pb-2 pt-0.5">
-      <View className="size-[26px] overflow-hidden rounded-full" style={{ backgroundColor: personColors[who].fill }}>
-        <Image source={portraits[who]} style={{ width: 26, height: 26, transform: [{ scale: 1.12 }] }} />
-      </View>
-      <Text className="font-semibold text-[13.5px] text-ink-2">For {people[who].name}</Text>
+      <Avatar who={who} size={26} />
+      <Text className="font-semibold text-[13.5px] text-ink-2">For {name(who)}</Text>
       {children}
     </View>
   );

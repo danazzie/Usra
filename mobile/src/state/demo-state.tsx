@@ -1,7 +1,7 @@
 import { createContext, use, useState, type ReactNode } from 'react';
 
 import { todayIndex, type Approvals, type DentistId, type Filter, type PersonId } from '@/data/demo';
-import { startingDocuments, type InboxDocument, type Owner, type PickedFile } from '@/data/documents';
+import type { InboxDocument } from '@/data/documents';
 import { startingAllergies, type Allergies } from '@/data/records';
 
 type Decisions = Omit<Approvals, 'eyesightFor' | 'deliveryMatched' | 'documentsAdded'>;
@@ -14,13 +14,8 @@ type DemoState = {
   bookDentist: () => void;
   /** Newest first. */
   documents: InboxDocument[];
-  addDocument: (document: Omit<InboxDocument, 'id' | 'when' | 'addedByUser'>) => void;
-  fileDocument: (id: string, owner: Owner) => void;
-  removeDocument: (id: string) => void;
   allergies: Record<PersonId, Allergies>;
   setAllergies: (who: PersonId, allergies: Allergies) => void;
-  pickedFile: PickedFile | null;
-  setPickedFile: (file: PickedFile) => void;
   day: number;
   setDay: (day: number) => void;
   filter: Filter;
@@ -47,9 +42,9 @@ export function DemoProvider({ children }: { children: ReactNode }) {
     dentalBooked: false,
     hearingCallStopped: false,
   });
-  const [documents, setDocuments] = useState(startingDocuments);
+  // Documents now live on the server (Inbox). The Usra tab still reads this until milestone 4.
+  const documents: InboxDocument[] = [];
   const [allergies, setAllergies] = useState(startingAllergies);
-  const [pickedFile, setPickedFile] = useState<PickedFile | null>(null);
   const [day, setDay] = useState(todayIndex);
   const [filter, setFilter] = useState<Filter>('all');
 
@@ -62,13 +57,8 @@ export function DemoProvider({ children }: { children: ReactNode }) {
         pickDentist: (dentist) => setDecisions((d) => ({ ...d, dentist })),
         bookDentist: () => setDecisions((d) => ({ ...d, dentalBooked: true })),
         documents,
-        addDocument: (document) =>
-          setDocuments((all) => [{ ...document, id: `added-${Date.now()}`, when: 'Today', addedByUser: true }, ...all]),
-        fileDocument: (id, owner) => setDocuments((all) => all.map((d) => (d.id === id ? { ...d, owner } : d))),
-        removeDocument: (id) => setDocuments((all) => all.filter((d) => d.id !== id)),
         allergies,
         setAllergies: (who, value) => setAllergies((all) => ({ ...all, [who]: value })),
-        pickedFile, setPickedFile,
         day, setDay, filter, setFilter,
       }}
     >

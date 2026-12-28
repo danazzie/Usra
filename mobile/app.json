@@ -43,7 +43,8 @@
           "cameraPermission": "Usra uses the camera so you can photograph letters and cards.",
           "microphonePermission": false
         }
-      ]
+      ],
+      "expo-secure-store"
     ],
     "scheme": "usra"
   }

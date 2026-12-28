@@ -1,0 +1,72 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { Text, View } from 'react-native';
+
+import { api } from '@/api/client';
+import { RecordRow } from '@/components/record-row';
+import { ActionButton, Facts, ForPerson, PushedScreen, Title } from '@/components/screen';
+import { ErrorState, InlineError, Loading } from '@/components/states';
+import { clock, dayLabel, useToday } from '@/state/people';
+
+type EventDetail = {
+  id: string; personId: string; kind: string; title: string; notes: string | null; place: string | null;
+  date: string; time: string | null; endTime: string | null; repeats: string | null; status: string;
+  source: { documentId: string; title: string | null } | null; canEdit: boolean;
+};
+
+export default function EventScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const router = useRouter();
+  const client = useQueryClient();
+  const today = useToday();
+  const event = useQuery({ queryKey: ['event', id], queryFn: () => api<EventDetail>(`/events/${id}`) });
+  const change = useMutation({
+    mutationFn: (status: string) => api(`/events/${id}`, { method: 'PATCH', body: { status } }),
+    onSuccess: async () => { await client.invalidateQueries(); router.back(); },
+  });
+  // BK1: a recommended check-up that isn't booked yet. Usra finds places and times; nothing is booked without an OK.
+  const book = useMutation({
+    mutationFn: () => api<{ id: string }>('/tasks/booking', { body: { personId: event.data!.personId, eventId: id } }),
+    onSuccess: async ({ id: taskId }) => { await client.invalidateQueries({ queryKey: ['tasks'] }); router.push(`/task/${taskId}`); },
+  });
+  if (event.isPending) return <PushedScreen><Loading /></PushedScreen>;
+  if (event.isError) return <ErrorState error={event.error} onRetry={() => event.refetch()} />;
+  const e = event.data;
+  const recommended = /\(recommended\)$/i.test(e.title) && e.status === 'scheduled';
+  const when = `${dayLabel(e.date, today)}${e.time ? `, ${clock(e.time)}${e.endTime ? ` to ${clock(e.endTime)}` : ''}` : ''}`;
+  return (
+    <PushedScreen
+      footer={recommended && e.canEdit ? (
+        <>
+          <ActionButton quiet label="Cancel it" onPress={() => change.mutate('cancelled')} />
+          <ActionButton label="Ask Usra to book it" onPress={() => book.mutate()} />
+        </>
+      ) : e.canEdit && e.status === 'scheduled' && !e.repeats ? (
+        <>
+          <ActionButton quiet label="Cancel it" onPress={() => change.mutate('cancelled')} />
+          <ActionButton label="Mark as done" onPress={() => change.mutate('done')} />
+        </>
+      ) : undefined}
+    >
+      <ForPerson who={e.personId} />
+      <Title>{e.title}</Title>
+      <View className="px-5 pt-4">
+        <Facts rows={[
+          ['When', when],
+          ...(e.place ? [['Where', e.place] as [string, string]] : []),
+          ...(e.repeats ? [['Repeats', /WEEKLY/.test(e.repeats) ? 'Every week' : /DAILY/.test(e.repeats) ? 'Every day' : /MONTHLY/.test(e.repeats) ? 'Every month' : 'Every year'] as [string, string]] : []),
+          ['Status', e.status === 'done' ? 'Done' : e.status === 'cancelled' ? 'Cancelled' : 'Planned'],
+        ]} />
+        {e.notes && <Text className="pt-4 text-start font-normal text-[15px] leading-[22px] text-ink">{e.notes}</Text>}
+        {recommended && <Text className="pt-4 text-start font-semibold text-[15px] leading-[22px] text-wait-ink">Not booked yet. Usra can find places and times; nothing is booked until you approve it.</Text>}
+        <InlineError error={change.error ?? book.error} />
+      </View>
+      {e.source && (
+        <View className="px-5 pt-6">
+          <Text accessibilityRole="header" className="mb-1 text-start font-bold text-[17px] text-ink">Where this came from</Text>
+          <RecordRow title={e.source.title ?? 'Document'} note="Open the document" href={`/document/${e.source.documentId}`} last />
+        </View>
+      )}
+    </PushedScreen>
+  );
+}

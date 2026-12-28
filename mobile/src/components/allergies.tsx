@@ -1,31 +1,32 @@
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { PressableFeedback } from 'heroui-native';
 import { useState } from 'react';
 import { Keyboard, Text, TextInput, View } from 'react-native';
 
+import { api } from '@/api/client';
+import type { PersonRecord } from '@/api/types';
 import { ActionButton } from '@/components/screen';
-import { people, type PersonId } from '@/data/demo';
-import { useDemo } from '@/state/demo-state';
+import { InlineError } from '@/components/states';
 import { colors } from '@/theme/colors';
 import { inputAlign } from '@/theme/direction';
 
-/** First on every record. A missing answer is always said out loud, never left out. */
-export function AllergiesCard({ who }: { who: PersonId }) {
-  const { allergies, setAllergies } = useDemo();
+/** HR2, HR3: first on every record. "None known" and "not recorded yet" never look the same. */
+export function AllergiesCard({ record }: { record: PersonRecord }) {
+  const { person, allergies, canEdit } = record;
+  const client = useQueryClient();
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState('');
-  const known = allergies[who];
-  const tone = known ? { box: 'bg-blush', label: 'text-blush-ink', value: 'text-deep' } : { box: 'bg-wait', label: 'text-wait-ink', value: 'text-wait-ink' };
+  const save = useMutation({
+    mutationFn: (body: { none: true } | { items: { name: string }[] }) => api(`/people/${person.id}/allergies`, { method: 'PUT', body }),
+    onSuccess: () => { setEditing(false); Keyboard.dismiss(); return client.invalidateQueries({ queryKey: ['person', person.id] }); },
+  });
+  const recorded = allergies.status !== 'not_recorded';
+  const tone = recorded ? { box: 'bg-blush', label: 'text-blush-ink', value: 'text-deep' } : { box: 'bg-wait', label: 'text-wait-ink', value: 'text-wait-ink' };
+  const shown = allergies.status === 'not_recorded' ? 'Not recorded yet' : allergies.status === 'none_known' ? 'None known' : allergies.items.map((a) => a.name).join(', ');
 
-  const save = (value: string) => {
-    const trimmed = value.trim();
-    if (!trimmed) return;
-    Keyboard.dismiss();
-    setAllergies(who, { text: trimmed, source: 'You added this today' });
-    setEditing(false);
-  };
-  const startEditing = () => {
-    setText(known && known.text !== 'None known' ? known.text : '');
-    setEditing(true);
+  const submit = () => {
+    const items = text.split(/[,;\n]/).map((t) => t.trim()).filter(Boolean).map((name) => ({ name }));
+    if (items.length) save.mutate({ items });
   };
 
   return (
@@ -37,17 +38,19 @@ export function AllergiesCard({ who }: { who: PersonId }) {
             style={inputAlign}
             value={text}
             onChangeText={setText}
-            onSubmitEditing={() => save(text)}
-            placeholder="For example, penicillin"
+            onSubmitEditing={submit}
+            placeholder="For example, penicillin, peanuts"
             placeholderTextColor={colors.ink2}
-            accessibilityLabel={`Allergies for ${people[who].name}`}
+            accessibilityLabel={`Allergies for ${person.name}, separated by commas`}
             returnKeyType="done"
-            maxLength={120}
+            maxLength={300}
+            autoFocus
             className="min-h-12 rounded-full bg-white px-5 font-normal text-base text-ink"
           />
+          <InlineError error={save.error} />
           <View className="flex-row gap-2.5">
-            <ActionButton label="Save" onPress={() => save(text)} />
-            <ActionButton quiet label="None known" onPress={() => save('None known')} />
+            <ActionButton label={save.isPending ? 'Saving…' : 'Save'} onPress={submit} />
+            <ActionButton quiet label="None known" onPress={() => save.mutate({ none: true })} />
           </View>
           <PressableFeedback onPress={() => setEditing(false)} accessibilityRole="button" className="min-h-11 items-center justify-center">
             <Text className={`font-bold text-[15px] ${tone.label}`}>Cancel</Text>
@@ -56,19 +59,21 @@ export function AllergiesCard({ who }: { who: PersonId }) {
       ) : (
         <View className="mt-0.5 flex-row items-center gap-3">
           <View accessibilityLiveRegion="polite" className="flex-1">
-            <Text className={`text-start font-bold text-xl leading-[26px] ${tone.value}`}>{known?.text ?? 'Not recorded yet'}</Text>
+            <Text className={`text-start font-bold text-xl leading-[26px] ${tone.value}`}>{shown}</Text>
             <Text className={`mt-0.5 text-start font-normal text-sm leading-5 ${tone.label}`}>
-              {known?.source ?? `Ask ${people[who].name} or a doctor, then add it here.`}
+              {allergies.source ?? `Ask ${person.relation === 'self' ? 'your doctor' : `${person.name} or a doctor`}, then add it here.`}
             </Text>
           </View>
-          <PressableFeedback
-            onPress={startEditing}
-            accessibilityRole="button"
-            accessibilityLabel={known ? 'Change allergies' : 'Add allergies'}
-            className="min-h-11 justify-center rounded-full bg-white px-4"
-          >
-            <Text className="font-bold text-sm text-wine">{known ? 'Change' : 'Add'}</Text>
-          </PressableFeedback>
+          {canEdit && (
+            <PressableFeedback
+              onPress={() => { setText(allergies.items.map((a) => a.name).join(', ')); setEditing(true); }}
+              accessibilityRole="button"
+              accessibilityLabel={recorded ? 'Change allergies' : 'Add allergies'}
+              className="min-h-11 justify-center rounded-full bg-white px-4"
+            >
+              <Text className="font-bold text-sm text-wine">{recorded ? 'Change' : 'Add'}</Text>
+            </PressableFeedback>
+          )}
         </View>
       )}
     </View>

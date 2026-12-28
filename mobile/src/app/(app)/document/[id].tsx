@@ -1,0 +1,346 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Image } from 'expo-image';
+import * as Linking from 'expo-linking';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { PressableFeedback } from 'heroui-native';
+import { useState } from 'react';
+import { ActivityIndicator, Text, View } from 'react-native';
+
+import { api, API_URL } from '@/api/client';
+import type { Finding, InboxDetail } from '@/api/types';
+import { Avatar } from '@/components/avatar';
+import { Icon } from '@/components/icons';
+import { ActionButton, PushedScreen, Title } from '@/components/screen';
+import { ErrorState, InlineError, Loading } from '@/components/states';
+import { Tag } from '@/components/status';
+import { TextField } from '@/components/text-field';
+import { useInboxItem } from '@/state/inbox';
+import { addDays, clock, dayLabel, usePeople, useToday } from '@/state/people';
+import { colors } from '@/theme/colors';
+
+const kindWords: Record<string, string> = {
+  appointment: 'Appointment', visit: 'Visit', check_up: 'Check-up', referral: 'Referral', renewal: 'Renewal', order: 'Order',
+  medication: 'Medicine', allergy: 'Allergy', condition: 'Condition', test_result: 'Result', immunisation_record: 'Vaccination',
+  instruction: 'Instruction', contact: 'Contact', coverage: 'Insurance', prescription_optical: 'Glasses or lenses',
+};
+const goesToCalendar = new Set(['appointment', 'visit', 'check_up', 'referral', 'renewal', 'order']);
+
+type Edit = { keep: boolean; label: string; date: string; time: string; place: string; details: string };
+const editFrom = (f: Finding): Edit => ({
+  // Unsure readings start unticked, so nothing doubtful is saved by accident.
+  keep: !f.flags.includes('low_confidence'),
+  label: f.label, date: f.date ?? '', time: f.time ?? '', place: f.place ?? '', details: f.details ?? '',
+});
+const validDate = (s: string) => s === '' || (/^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s)));
+const validTime = (s: string) => s === '' || /^([01]\d|2[0-3]):[0-5]\d$/.test(s);
+
+function whenText(f: { date: string | null; time: string | null; due_within_days?: number | null; flags?: string[] }, today: string, documentDate: string | null) {
+  if (f.date) return `${dayLabel(f.date, today)}${f.time ? `, ${clock(f.time)}` : ''}`;
+  if (f.flags?.includes('recommended') && f.due_within_days) return `By ${dayLabel(addDays(documentDate ?? today, f.due_within_days), today)}`;
+  return null;
+}
+
+/** The file itself: a photo, the text of a sample, or a PDF to open. */
+function Original({ doc }: { doc: InboxDetail }) {
+  const url = doc.file ? `${API_URL}${doc.file}` : null;
+  const text = useQuery({
+    queryKey: ['inbox', doc.id, 'text'],
+    enabled: !!url && doc.contentType === 'text/plain',
+    queryFn: () => fetch(url!).then((r) => r.text()),
+    staleTime: Infinity,
+  });
+  const [open, setOpen] = useState(doc.state !== 'filed');
+  if (!url) return null;
+  if (doc.contentType.startsWith('image/')) {
+    return <Image source={{ uri: url }} accessibilityLabel="The document" contentFit="contain" style={{ width: '100%', height: 320, borderRadius: 14, backgroundColor: colors.artBackground }} />;
+  }
+  if (doc.contentType === 'application/pdf') {
+    return (
+      <PressableFeedback onPress={() => Linking.openURL(url)} accessibilityRole="button" className="flex-row items-center gap-3 bg-soft px-4 py-4" style={{ borderRadius: 14 }}>
+        <Icon name="doc" color={colors.wine} />
+        <Text className="flex-1 text-start font-semibold text-[15px] text-ink">Open the PDF</Text>
+        <Icon name="chevron" color={colors.ink3} size={18} />
+      </PressableFeedback>
+    );
+  }
+  return (
+    <View className="bg-soft px-4 py-3.5" style={{ borderRadius: 14 }}>
+      <PressableFeedback onPress={() => setOpen(!open)} accessibilityRole="button" className="min-h-9 flex-row items-center justify-between">
+        <Text className="font-semibold text-sm text-ink-2">The document</Text>
+        <Text className="font-semibold text-sm text-wine">{open ? 'Hide' : 'Show'}</Text>
+      </PressableFeedback>
+      {open && <Text selectable className="pt-1 font-normal text-[14px] leading-[20px] text-ink">{text.data ?? ''}</Text>}
+    </View>
+  );
+}
+
+/** IN3: one thing Usra found, with the exact words it came from. Can be corrected or left out. */
+function FindingCard({ finding, edit, onChange, today, documentDate }: {
+  finding: Finding; edit: Edit; onChange: (e: Edit) => void; today: string; documentDate: string | null;
+}) {
+  const [editing, setEditing] = useState(false);
+  const shown = { ...finding, label: edit.label, date: edit.date || null, time: edit.time || null, place: edit.place || null, details: edit.details || null };
+  const when = whenText(shown, today, documentDate);
+  const recommended = finding.flags.includes('recommended');
+  return (
+    <View className={`p-4 ${edit.keep ? 'bg-soft' : 'border border-rule bg-white'}`} style={{ borderRadius: 18 }}>
+      <View className="flex-row items-start gap-3">
+        <PressableFeedback
+          onPress={() => onChange({ ...edit, keep: !edit.keep })}
+          accessibilityRole="checkbox"
+          accessibilityState={{ checked: edit.keep }}
+          accessibilityLabel={`Keep ${edit.label}`}
+          className="pt-0.5"
+          hitSlop={8}
+        >
+          <View className={`size-[26px] items-center justify-center rounded-md ${edit.keep ? 'bg-wine' : 'border-2 border-ink-3'}`}>
+            {edit.keep && <Icon name="check" color={colors.white} size={16} strokeWidth={2.8} />}
+          </View>
+        </PressableFeedback>
+        <View className="flex-1">
+          <Text className="text-start font-semibold text-[12.5px] text-ink-3">{kindWords[finding.kind] ?? 'Note'}</Text>
+          <Text className={`text-start font-bold text-[17px] leading-[22px] ${edit.keep ? 'text-ink' : 'text-ink-3'}`}>{shown.label}</Text>
+          {when && <Text className="mt-0.5 text-start font-normal text-[15px] text-ink">{when}</Text>}
+          {shown.place && <Text className="text-start font-normal text-[15px] text-ink">{shown.place}</Text>}
+          {shown.details && <Text className="mt-0.5 text-start font-normal text-sm leading-5 text-ink-2">{shown.details}</Text>}
+          <View className="mt-1.5 flex-row flex-wrap gap-1.5">
+            {recommended && <Tag tone="wait" text="Recommended, not booked" />}
+            {finding.flags.includes('low_confidence') && <Tag tone="wait" text="Hard to read" />}
+            {finding.flags.includes('in_the_past') && <Tag tone="soft" text="Already happened: record only" />}
+          </View>
+          <Text className="mt-2 text-start font-normal text-[13.5px] italic leading-[19px] text-ink-2">
+            From the document{finding.page > 1 ? `, page ${finding.page}` : ''}: “{finding.quote}”
+          </Text>
+        </View>
+      </View>
+      {editing ? (
+        <View className="mt-3 gap-2.5">
+          <TextField label="What" value={edit.label} onChangeText={(label) => onChange({ ...edit, label })} maxLength={200} />
+          <View className="flex-row gap-2.5">
+            <View className="flex-1"><TextField label="Date (YYYY-MM-DD)" value={edit.date} onChangeText={(date) => onChange({ ...edit, date })} maxLength={10} autoCapitalize="none" /></View>
+            <View className="w-28"><TextField label="Time" value={edit.time} onChangeText={(time) => onChange({ ...edit, time })} placeholder="15:30" maxLength={5} /></View>
+          </View>
+          {!validDate(edit.date) && <InlineError error="Write the date like 2027-01-06." />}
+          {!validTime(edit.time) && <InlineError error="Write the time like 15:30." />}
+          <TextField label="Where" value={edit.place} onChangeText={(place) => onChange({ ...edit, place })} maxLength={300} />
+          <TextField label="Notes" value={edit.details} onChangeText={(details) => onChange({ ...edit, details })} maxLength={2000} multiline />
+          <PressableFeedback onPress={() => setEditing(false)} accessibilityRole="button" className="min-h-11 justify-center self-start">
+            <Text className="font-bold text-[15px] text-wine">Done</Text>
+          </PressableFeedback>
+        </View>
+      ) : (
+        <PressableFeedback onPress={() => setEditing(true)} accessibilityRole="button" accessibilityLabel={`Correct ${edit.label}`} className="ms-[38px] mt-1 min-h-11 justify-center self-start">
+          <Text className="font-bold text-[15px] text-wine">Correct it</Text>
+        </PressableFeedback>
+      )}
+    </View>
+  );
+}
+
+/** IN2 / IN5: whose document this is. */
+function OwnerPicker({ doc, onPick, busy }: { doc: InboxDetail; onPick: (id: string) => void; busy: boolean }) {
+  return (
+    <View accessibilityRole="radiogroup" accessibilityLabel="Who is this for?" className="flex-row flex-wrap gap-2">
+      {doc.owners.map((o) => {
+        const selected = o.id === doc.personId;
+        return (
+          <PressableFeedback
+            key={o.id}
+            onPress={() => !selected && onPick(o.id)}
+            isDisabled={busy}
+            accessibilityRole="radio"
+            accessibilityState={{ checked: selected }}
+            accessibilityLabel={`${o.name}, ${o.label}`}
+            className={`min-h-11 flex-row items-center gap-2 rounded-full pe-4 ps-1.5 ${selected ? 'bg-wine' : 'bg-soft'}`}
+          >
+            <Avatar who={o.id} size={32} />
+            <Text className={`font-semibold text-[15px] ${selected ? 'text-white' : 'text-ink'}`}>{o.name}</Text>
+          </PressableFeedback>
+        );
+      })}
+    </View>
+  );
+}
+
+function Review({ doc }: { doc: InboxDetail }) {
+  const client = useQueryClient();
+  const today = useToday();
+  const pending = doc.findings.filter((f) => f.status === 'pending');
+  const [edits, setEdits] = useState<Record<string, Edit>>(() => Object.fromEntries(pending.map((f) => [f.id, editFrom(f)])));
+  const kept = pending.filter((f) => edits[f.id]?.keep);
+  const toCalendar = kept.filter((f) => goesToCalendar.has(f.kind) && ((edits[f.id].date && edits[f.id].date >= today) || (f.flags.includes('recommended') && f.due_within_days)));
+  const invalid = Object.values(edits).some((e) => !validDate(e.date) || !validTime(e.time) || !e.label.trim());
+  const file = useMutation({
+    mutationFn: () => api<{ facts: number; events: number }>(`/inbox/${doc.id}/file`, {
+      body: {
+        choices: pending.map((f) => {
+          const e = edits[f.id];
+          return { id: f.id, keep: e.keep, label: e.label.trim(), date: e.date || null, time: e.time || null, place: e.place.trim() || null, details: e.details.trim() || null };
+        }),
+      },
+    }),
+    onSuccess: () => client.invalidateQueries(),
+  });
+
+  const footer = (
+    <ActionButton
+      label={file.isPending ? 'Filing…' : kept.length === 0 ? 'File the document only' : `File ${kept.length === 1 ? 'it' : `these ${kept.length}`}`}
+      onPress={() => !invalid && !file.isPending && file.mutate()}
+    />
+  );
+  return (
+    <>
+      <View className="gap-3 px-5 pt-6">
+        <Text accessibilityRole="header" className="text-start font-bold text-[17px] text-ink">Did Usra read this right?</Text>
+        <Text className="-mt-1 text-start font-normal text-[15px] leading-[21px] text-ink-2">
+          Untick anything you don’t want kept, and correct what’s wrong. Nothing is saved until you file it.
+        </Text>
+        {pending.length === 0 && <Text className="text-start font-normal text-[15px] text-ink-2">Usra found nothing to add. You can still file the document.</Text>}
+        {pending.map((f) => (
+          <FindingCard key={f.id} finding={f} edit={edits[f.id]} onChange={(e) => setEdits({ ...edits, [f.id]: e })} today={today} documentDate={doc.documentDate} />
+        ))}
+        {toCalendar.length > 0 && (
+          <View className="flex-row items-center gap-2 pt-1">
+            <Icon name="today" color={colors.ink2} size={18} />
+            <Text className="flex-1 text-start font-normal text-sm leading-5 text-ink-2">
+              {toCalendar.length === 1 ? 'The date goes' : `${toCalendar.length} dates go`} into the family calendar.
+            </Text>
+          </View>
+        )}
+        {invalid && <InlineError error="Check the dates and times you corrected." />}
+        <InlineError error={file.error} />
+      </View>
+      <View className="px-5 pt-6">{footer}</View>
+    </>
+  );
+}
+
+function Filed({ doc }: { doc: InboxDetail }) {
+  const router = useRouter();
+  const today = useToday();
+  const kept = doc.findings.filter((f) => f.status === 'approved');
+  const recommended = kept.filter((f) => f.flags.includes('recommended'));
+  return (
+    <View className="gap-3 px-5 pt-6">
+      {recommended.map((f) => (
+        <View key={f.id} className="bg-wait p-4" style={{ borderRadius: 18 }}>
+          <Text className="text-start font-semibold text-sm text-wait-ink">The document recommends</Text>
+          <Text className="text-start font-bold text-[17px] leading-[23px] text-ink">{f.label}</Text>
+          {whenText(f, today, doc.documentDate) && <Text className="text-start font-normal text-[15px] text-ink">{whenText(f, today, doc.documentDate)}</Text>}
+          <Text className="mt-1 text-start font-normal text-sm leading-5 text-ink-2">It’s in the calendar as a reminder. It isn’t booked yet.</Text>
+        </View>
+      ))}
+      <Text accessibilityRole="header" className="pt-2 text-start font-bold text-[17px] text-ink">Saved from this document</Text>
+      {kept.length === 0 && <Text className="text-start font-normal text-[15px] text-ink-2">Only the document itself was kept.</Text>}
+      {kept.map((f, i) => {
+        const when = whenText(f, today, doc.documentDate);
+        const body = (
+          <>
+            <View className="flex-1">
+              <Text className="text-start font-semibold text-[12.5px] text-ink-3">{kindWords[f.kind] ?? 'Note'}</Text>
+              <Text className="text-start font-bold text-base leading-[21px] text-ink">{f.label}</Text>
+              {(when || f.place) && <Text className="mt-0.5 text-start font-normal text-sm leading-5 text-ink-2">{[when, f.place].filter(Boolean).join(' · ')}</Text>}
+            </View>
+            {f.eventId && <Icon name="chevron" color={colors.ink3} size={18} />}
+          </>
+        );
+        const className = `min-h-[56px] flex-row items-center gap-3 py-3 ${i === kept.length - 1 ? '' : 'border-b border-rule'}`;
+        return f.eventId ? (
+          <PressableFeedback key={f.id} onPress={() => router.push(`/event/${f.eventId}`)} accessibilityRole="button" className={className}>{body}</PressableFeedback>
+        ) : <View key={f.id} className={className}>{body}</View>;
+      })}
+    </View>
+  );
+}
+
+function DocumentScreen({ doc, again }: { doc: InboxDetail; again: boolean }) {
+  const router = useRouter();
+  const client = useQueryClient();
+  const today = useToday();
+  const { name } = usePeople();
+  const [confirmRemove, setConfirmRemove] = useState(false);
+  const [moving, setMoving] = useState(false);
+  const refresh = () => client.invalidateQueries({ queryKey: ['inbox'] });
+  const setOwner = useMutation({ mutationFn: (personId: string) => api(`/inbox/${doc.id}`, { method: 'PATCH', body: { personId } }), onSuccess: () => { setMoving(false); return refresh(); } });
+  const retry = useMutation({ mutationFn: () => api(`/inbox/${doc.id}/read`, { method: 'POST' }), onSuccess: refresh });
+  const remove = useMutation({
+    mutationFn: () => api(`/inbox/${doc.id}`, { method: 'DELETE' }),
+    onSuccess: async () => { await client.invalidateQueries(); router.back(); },
+  });
+
+  return (
+    <PushedScreen>
+      <Title note={`Added ${dayLabel(doc.addedOn, today) === 'Today' ? 'today' : dayLabel(doc.addedOn, today)}${doc.personId ? ` · for ${name(doc.personId)}` : ''}`}>{doc.title}</Title>
+
+      {again && (
+        <View accessibilityLiveRegion="polite" className="mx-5 mt-4 bg-ok px-4 py-3" style={{ borderRadius: 14 }}>
+          <Text className="text-start font-semibold text-[15px] leading-[21px] text-ok-ink">You already added this one. Nothing was added twice.</Text>
+        </View>
+      )}
+
+      <View className="px-5 pt-5"><Original doc={doc} /></View>
+
+      {doc.state === 'reading' && (
+        <View accessibilityLiveRegion="polite" className="flex-row items-center gap-2.5 px-5 pt-6">
+          <ActivityIndicator color={colors.wine} />
+          <Text className="flex-1 font-normal text-[15px] text-ink-2">Usra is reading it, looking for names, dates and places…</Text>
+        </View>
+      )}
+
+      {doc.state === 'problem' && (
+        <View className="mx-5 mt-6 gap-3 bg-wait p-4" style={{ borderRadius: 18 }}>
+          <Text className="text-start font-semibold text-[15px] leading-[21px] text-wait-ink">{doc.note ?? 'Usra couldn’t read this one.'}</Text>
+          <View className="flex-row"><ActionButton label={retry.isPending ? 'Starting…' : 'Try again'} onPress={() => retry.mutate()} /></View>
+          <InlineError error={retry.error} />
+        </View>
+      )}
+
+      {doc.state !== 'reading' && doc.state !== 'problem' && doc.note && doc.state !== 'filed' && (
+        <Text className="px-5 pt-5 text-start font-normal text-[15px] leading-[22px] text-ink">{doc.note}</Text>
+      )}
+
+      {(doc.state === 'owner' || moving) && (
+        <View className="gap-2.5 px-5 pt-6">
+          <Text accessibilityRole="header" className="text-start font-bold text-[17px] text-ink">Who is this for?</Text>
+          <OwnerPicker doc={doc} onPick={(id) => setOwner.mutate(id)} busy={setOwner.isPending} />
+          <InlineError error={setOwner.error} />
+        </View>
+      )}
+
+      {doc.state === 'review' && !moving && <Review key={doc.personId} doc={doc} />}
+      {doc.state === 'filed' && <Filed doc={doc} />}
+
+      <View className="gap-1 px-5 pt-8">
+        {doc.personId && doc.canMove && !moving && (
+          <PressableFeedback onPress={() => setMoving(true)} accessibilityRole="button" className="min-h-11 justify-center self-start">
+            <Text className="font-bold text-[15px] text-wine">It’s for someone else</Text>
+          </PressableFeedback>
+        )}
+        {confirmRemove ? (
+          <View accessibilityLiveRegion="polite" className="gap-3 bg-soft p-4" style={{ borderRadius: 18 }}>
+            <Text className="text-start font-semibold text-[15px] leading-[21px] text-ink">
+              {doc.state === 'filed' ? 'Remove this document? What was saved from it leaves the record and the calendar, and the file is deleted.' : 'Remove this document? The file is deleted.'}
+            </Text>
+            <View className="flex-row gap-2.5">
+              <ActionButton label={remove.isPending ? 'Removing…' : 'Remove'} onPress={() => remove.mutate()} />
+              <ActionButton quiet label="Keep it" onPress={() => setConfirmRemove(false)} />
+            </View>
+            <InlineError error={remove.error} />
+          </View>
+        ) : (
+          <PressableFeedback onPress={() => setConfirmRemove(true)} accessibilityRole="button" className="min-h-11 justify-center self-start">
+            <Text className="font-bold text-[15px] text-wine">Remove document</Text>
+          </PressableFeedback>
+        )}
+      </View>
+    </PushedScreen>
+  );
+}
+
+export default function DocumentRoute() {
+  const { id, again } = useLocalSearchParams<{ id: string; again?: string }>();
+  const doc = useInboxItem(id);
+  if (doc.isPending) return <PushedScreen><Loading /></PushedScreen>;
+  if (doc.isError) return <ErrorState error={doc.error} onRetry={() => doc.refetch()} />;
+  return <DocumentScreen key={`${doc.data.id}-${doc.data.state}`} doc={doc.data} again={again === '1'} />;
+}

@@ -1,0 +1,163 @@
+/** Shapes the Usra server returns. Keep in step with server/src. */
+export type Relation = 'self' | 'managed' | 'shared' | 'member';
+
+export type Person = {
+  id: string;
+  name: string;
+  relationship: string | null;
+  relation: Relation;
+  /** "You", "Your son, 6", "Your mother" */
+  label: string;
+  age: number | null;
+  isMinor: boolean;
+  canOpen: boolean;
+  householdId: string;
+  scopes: string[];
+};
+
+export type Me = {
+  user: { id: string; email: string | null; name: string | null };
+  household: { id: string; name: string | null; plan: string; country_code: string; timezone: string; role: string } | null;
+  people: Person[];
+};
+
+export type CalendarItem = {
+  id: string;
+  eventId: string;
+  personId: string;
+  kind: string;
+  title: string;
+  place: string | null;
+  notes: string | null;
+  date: string;
+  time: string | null;
+  endTime: string | null;
+  status: 'scheduled' | 'done' | 'cancelled';
+  past: boolean;
+  repeats: boolean;
+  fromDocument: boolean;
+};
+
+export type PersonRecord = {
+  person: Person;
+  allergies: { status: 'not_recorded' | 'none_known' | 'listed'; items: { id: string; name: string; reaction: string | null }[]; source: string | null };
+  conditions: { id: string; name: string; source: string }[];
+  upcoming: CalendarItem[];
+  supplies: { id: string; kind: string; name: string; directions: string | null; runsOutOn: string | null; expiresOn: string | null; paused: boolean }[];
+  documents: { id: string; title: string; contentType: string; channel: string; date: string; status: string }[] | null;
+  coverage: { id: string; insurer: string; plan: string | null; numberEnd: string; validUntil: string | null } | null;
+  access: { title: string; points: string[] };
+  counts: Record<'all' | 'results' | 'vaccinations' | 'visits' | 'medicines', number>;
+  canEdit: boolean;
+};
+
+export type InboxState = 'reading' | 'problem' | 'owner' | 'review' | 'filed';
+export type InboxSummary = {
+  id: string;
+  personId: string | null;
+  title: string;
+  contentType: string;
+  channel: string;
+  state: InboxState;
+  note: string | null;
+  documentDate: string | null;
+  addedOn: string;
+  found: number;
+  recommended: number;
+};
+export type Finding = {
+  id: string;
+  kind: string;
+  label: string;
+  date: string | null;
+  time: string | null;
+  end_time: string | null;
+  place: string | null;
+  details: string | null;
+  due_within_days: number | null;
+  quote: string;
+  page: number;
+  confidence: number;
+  flags: string[];
+  status: 'pending' | 'approved' | 'rejected';
+  eventId: string | null;
+};
+export type InboxDetail = InboxSummary & {
+  file: string | null;
+  findings: Finding[];
+  owners: { id: string; name: string; label: string }[];
+  canMove: boolean;
+};
+
+export type RecordView = 'all' | 'results' | 'vaccinations' | 'visits' | 'medicines';
+export type RecordSince = '3m' | '1y' | 'all';
+export type Facet = { code: string; name: string; count: number };
+export type RecordItem = {
+  id: string; kind: string; kindName: string; label: string; date: string | null; upcoming: boolean;
+  place: string | null; details: string | null;
+  field: { code: string; name: string } | null; resultType: { code: string; name: string } | null;
+  source: { documentId: string; title: string } | null; sourceLabel: string; edited: boolean; canRemove: boolean;
+};
+export type RecordsPage = {
+  person: { id: string; name: string };
+  view: RecordView; since: RecordSince; field: string | null; type: string | null;
+  fields: Facet[]; resultTypes: Facet[]; items: RecordItem[]; canAdd: boolean;
+};
+
+export type ChatSource = {
+  type: 'fact' | 'event' | 'document' | 'supply' | 'person' | 'guidance' | 'passage'; id: string; personId: string | null;
+  label: string; quote: string; documentId?: string | null;
+};
+export type ChatMessage = {
+  id: string; role: 'user' | 'assistant'; text: string; at: string;
+  kind: 'answer' | 'not_in_record' | 'medical' | 'emergency' | 'cannot_do' | null;
+  referTo: 'doctor' | 'pharmacist' | null;
+  sources: ChatSource[];
+  open: ChatSource | { type: 'week' | 'add' } | null;
+};
+export type ChatThread = { threadId: string | null; messages: ChatMessage[] };
+export type HandlingItem = {
+  id: string; group: 'needs_you' | 'in_progress' | 'watching'; title: string; note: string; personId: string | null; href: string;
+};
+
+// Milestone 5: what Usra is doing, and the steps that need an OK.
+export type TaskGroup = 'needs_you' | 'in_progress' | 'later' | 'stopped' | 'done';
+export type TaskSummary = {
+  id: string; kind: 'booking' | 'share' | 'call' | 'order'; title: string; personId: string; personName: string;
+  group: TaskGroup; note: string; channel: string; counterparty: string | null; question: string | null; updatedAt: string;
+};
+export type Delivery = {
+  id: string; personId: string; personName: string; title: string; from: string; orderRef: string | null; to: string | null;
+  window: string; status: 'ordered' | 'packed' | 'on_the_way' | 'delivered' | 'problem'; statusText: string;
+  steps: { id: string; done: boolean }[];
+};
+export type Slot = { id: string; startsAt: string; endsAt: string; clash: string | null };
+export type BookingOption = {
+  counterpartyId: string; name: string; area: string | null; travelMinutes: number | null;
+  network: { status: 'listed' | 'not_listed' | 'unknown'; text: string }; slots: Slot[]; best: Slot | null; why: string;
+};
+export type TaskAction = {
+  id: string; kind: 'book' | 'send_card' | 'call' | 'order';
+  state: 'awaiting_approval' | 'approved' | 'waiting_reply' | 'needs_family' | 'confirmed' | 'declined' | 'stopped' | 'failed';
+  channel: string; counterparty: string; purpose: string; discloses: string[]; payloadSha256: string;
+  startsAt: string | null; scheduledFor: string | null; snoozed: boolean; notSentToClinic: string;
+  result: { reference: string | null; eventId: string | null; offers: string[] | null; problem: string | null };
+};
+export type TaskDetail = TaskSummary & {
+  need: string | null; dueBy: string | null; sourceEventId: string | null; canRequest: boolean; canApprove: boolean;
+  options: { options: BookingOption[]; dueBy: string; insurer: string | null } | null;
+  action: TaskAction | null;
+  exchange: { direction: 'out' | 'in' | 'note'; text: string; at: string; channel: string; with: string }[];
+  decisions: { decision: 'approved' | 'declined'; by: string; at: string }[];
+};
+
+// Milestone 6: vaccines by age, boosters and check-ups, from published guidance.
+export type PreventionStatus = 'due' | 'soon' | 'later' | 'done' | 'upcoming' | 'no_record';
+export type PreventionItem = {
+  ruleId: string; code: string; kind: 'vaccine' | 'booster' | 'check_up'; title: string; description: string;
+  source: { name: string; url: string }; demo: boolean;
+  status: PreventionStatus; dueOn: string | null; overdue: boolean; ages: string;
+  last: { factId: string; date: string; label: string } | null;
+  reminder: { id: string; status: 'scheduled' | 'sent' | 'acknowledged' | 'cancelled'; remindAt: string } | null;
+};
+export type PreventionPage = { person: { id: string; name: string }; demo: boolean; canAct: boolean; items: PreventionItem[] };

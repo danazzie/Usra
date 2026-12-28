@@ -1,48 +1,125 @@
-import { useRouter } from 'expo-router';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import * as Linking from 'expo-linking';
+import { useRouter, type Href } from 'expo-router';
 import { PressableFeedback } from 'heroui-native';
 import { useEffect, useRef, useState } from 'react';
-import { Keyboard, Text, TextInput, View, type TextInputInstance } from 'react-native';
+import { ActivityIndicator, Keyboard, Text, TextInput, View, type TextInputInstance } from 'react-native';
 
+import { api } from '@/api/client';
+import type { ChatMessage, ChatSource, ChatThread } from '@/api/types';
 import { Icon } from '@/components/icons';
 import { ActionButton } from '@/components/screen';
-import { answerFor, suggestions, type Answer } from '@/data/ask';
-import { useDemo } from '@/state/demo-state';
+import { InlineError } from '@/components/states';
+import { usePeople } from '@/state/people';
 import { colors } from '@/theme/colors';
 import { inputAlign } from '@/theme/direction';
 
-/** The box for asking Usra, with its latest reply. Changing `focusKey` opens the keyboard. */
+const suggestions = ['When is Omar’s next appointment?', 'What did Mama’s lab report say?', 'Which vaccinations has Omar had?'];
+
+/** Where a source or an offered screen leads. */
+function hrefFor(target: ChatSource | { type: 'week' | 'add' }): { href: Href; label: string } {
+  switch (target.type) {
+    case 'week': return { href: '/week', label: 'See the week' };
+    case 'add': return { href: '/add', label: 'Add a document' };
+    case 'event': return { href: `/event/${target.id}`, label: `Open ${target.label}` };
+    case 'document': return { href: `/document/${target.id}`, label: `Open ${target.label}` };
+    case 'guidance': return { href: { pathname: '/person/[id]/prevention', params: { id: target.personId ?? '' } }, label: 'See vaccines and check-ups' };
+    case 'passage': return { href: `/document/${target.documentId}`, label: 'Open the document' };
+    case 'fact':
+      return target.documentId
+        ? { href: `/document/${target.documentId}`, label: 'Open the document' }
+        : { href: { pathname: '/person/[id]/records', params: { id: target.personId ?? '' } }, label: 'Open the record' };
+    default: return { href: `/person/${target.personId}`, label: `Open ${target.label}` };
+  }
+}
+
+function Answer({ message }: { message: ChatMessage }) {
+  const router = useRouter();
+  const { name } = usePeople();
+  const [allSources, setAllSources] = useState(false);
+  if (message.kind === 'emergency') {
+    return (
+      <View accessibilityRole="alert" className="gap-3 bg-[#B42318] p-4" style={{ borderRadius: 18 }}>
+        <Text className="text-start font-bold text-[17px] leading-[23px] text-white">{message.text}</Text>
+        <PressableFeedback onPress={() => Linking.openURL('tel:999')} accessibilityRole="button" className="min-h-12 flex-row items-center justify-center gap-2 rounded-full bg-white px-5">
+          <Icon name="phone" color="#B42318" size={20} />
+          <Text className="font-bold text-base text-[#B42318]">Call 999</Text>
+        </PressableFeedback>
+      </View>
+    );
+  }
+  const open = message.open && hrefFor(message.open);
+  return (
+    <View className="gap-2.5 border border-ring bg-white p-4" style={{ borderRadius: 18 }}>
+      {message.kind === 'medical' && (
+        <Text className="text-start font-semibold text-sm text-wait-ink">A question for {message.referTo === 'pharmacist' ? 'a pharmacist' : 'a doctor'}</Text>
+      )}
+      <Text selectable className="text-start font-normal text-[15.5px] leading-[23px] text-ink">{message.text}</Text>
+      {/* US2: every answer shows where it came from. */}
+      {message.sources.length > 0 && (
+        <View className="gap-1 border-t border-rule pt-2.5">
+          <Text className="text-start font-semibold text-[12.5px] text-ink-3">From your record</Text>
+          {(allSources ? message.sources : message.sources.slice(0, 3)).map((s) => {
+            const { href } = hrefFor(s);
+            return (
+              <PressableFeedback key={`${s.type}-${s.id}`} onPress={() => router.push(href)} accessibilityRole="link" className="min-h-11 flex-row items-center gap-2.5 py-1">
+                <Icon name="doc" color={colors.wine} size={17} />
+                <View className="flex-1">
+                  <Text className="text-start font-semibold text-sm text-ink">{s.personId ? `${name(s.personId)} · ` : ''}{s.label}</Text>
+                  {s.quote && s.quote !== s.label && <Text numberOfLines={2} className="text-start font-normal text-[13px] italic leading-[18px] text-ink-2">“{s.quote}”</Text>}
+                </View>
+                <Icon name="chevron" color={colors.ink3} size={16} />
+              </PressableFeedback>
+            );
+          })}
+          {message.sources.length > 3 && (
+            <PressableFeedback onPress={() => setAllSources(!allSources)} accessibilityRole="button" className="min-h-11 justify-center self-start">
+              <Text className="font-bold text-sm text-wine">{allSources ? 'Show fewer' : `Show all ${message.sources.length}`}</Text>
+            </PressableFeedback>
+          )}
+        </View>
+      )}
+      {open && <View className="flex-row pt-1"><ActionButton label={open.label} onPress={() => router.push(open.href)} /></View>}
+    </View>
+  );
+}
+
+/** US1: ask Usra in your own words. Changing `focusKey` opens the keyboard. */
 export function AskUsra({ focusKey }: { focusKey?: string }) {
   const router = useRouter();
-  const { approvals } = useDemo();
+  const client = useQueryClient();
   const input = useRef<TextInputInstance>(null);
   const [text, setText] = useState('');
-  const [reply, setReply] = useState<{ request: string; answer: Answer } | null>(null);
+  const [pending, setPending] = useState<string | null>(null);
+  const thread = useQuery({ queryKey: ['chat'], queryFn: () => api<ChatThread>('/chat') });
+  const send = useMutation({
+    mutationFn: (body: { text: string; fresh?: boolean }) => api<{ message: ChatMessage }>('/chat', { body }),
+    onSettled: async () => { await client.invalidateQueries({ queryKey: ['chat'] }); setPending(null); },
+  });
+  const [fresh, setFresh] = useState(false);
 
   useEffect(() => {
     if (!focusKey) return;
-    // Waits for the tab to be on screen, otherwise the keyboard may not open.
     const timer = setTimeout(() => input.current?.focus(), 150);
     return () => clearTimeout(timer);
   }, [focusKey]);
 
   const ask = (request: string) => {
     const trimmed = request.trim();
-    if (!trimmed) return;
+    if (!trimmed || send.isPending) return;
     Keyboard.dismiss();
     setText('');
-    setReply({ request: trimmed, answer: answerFor(trimmed, approvals) });
+    setPending(trimmed);
+    send.mutate({ text: trimmed, fresh });
+    setFresh(false);
   };
 
-  const open = reply?.answer.open;
+  // The latest exchanges, oldest first, as a short conversation.
+  const messages = fresh ? [] : (thread.data?.messages ?? []).slice(-8);
   return (
     <View className="gap-3 px-5 pt-5">
       <View className="flex-row items-center gap-1 rounded-full bg-soft p-1.5">
-        <PressableFeedback
-          onPress={() => router.push('/add')}
-          accessibilityRole="button"
-          accessibilityLabel="Add a document"
-          className="size-11 items-center justify-center rounded-full"
-        >
+        <PressableFeedback onPress={() => router.push('/add')} accessibilityRole="button" accessibilityLabel="Add a document" className="size-11 items-center justify-center rounded-full">
           <Icon name="attach" color={colors.ink2} />
         </PressableFeedback>
         <TextInput
@@ -51,56 +128,52 @@ export function AskUsra({ focusKey }: { focusKey?: string }) {
           value={text}
           onChangeText={setText}
           onSubmitEditing={() => ask(text)}
-          placeholder="Book, refill or check"
+          placeholder="Ask about your family’s health record"
           placeholderTextColor={colors.ink2}
           returnKeyType="send"
+          maxLength={2000}
           accessibilityLabel="Ask Usra"
           className="min-h-11 flex-1 font-normal text-base text-ink"
         />
-        <PressableFeedback
-          onPress={() => ask(text)}
-          accessibilityRole="button"
-          accessibilityLabel="Send"
-          className="size-11 items-center justify-center rounded-full bg-wine"
-        >
+        <PressableFeedback onPress={() => ask(text)} accessibilityRole="button" accessibilityLabel="Send" className="size-11 items-center justify-center rounded-full bg-wine">
           <Icon name="send" color={colors.white} strokeWidth={2.2} />
         </PressableFeedback>
       </View>
 
-      <View className="flex-row flex-wrap gap-2">
-        {suggestions.map((suggestion) => (
-          <PressableFeedback
-            key={suggestion}
-            onPress={() => ask(suggestion)}
-            accessibilityRole="button"
-            className="min-h-11 justify-center rounded-full border border-ring bg-white px-4"
-          >
-            <Text className="font-semibold text-sm text-ink">{suggestion}</Text>
-          </PressableFeedback>
-        ))}
-      </View>
-
-      {reply && (
-        <View accessibilityLiveRegion="polite" className="border border-ring bg-white p-4" style={{ borderRadius: 18 }}>
-          <View className="flex-row items-start gap-2">
-            <Text className="flex-1 text-start font-bold text-base leading-[22px] text-ink">{reply.request}</Text>
-            <PressableFeedback
-              onPress={() => setReply(null)}
-              accessibilityRole="button"
-              accessibilityLabel="Close this answer"
-              className="-me-2.5 -mt-2.5 size-11 items-center justify-center"
-            >
-              <Icon name="close" color={colors.ink3} size={18} />
+      {messages.length === 0 && !pending && (
+        <View className="flex-row flex-wrap gap-2">
+          {suggestions.map((s) => (
+            <PressableFeedback key={s} onPress={() => ask(s)} accessibilityRole="button" className="min-h-11 justify-center rounded-full border border-ring bg-white px-4">
+              <Text className="font-semibold text-sm text-ink">{s}</Text>
             </PressableFeedback>
-          </View>
-          <Text className="mt-1 text-start font-normal text-[15px] leading-[22px] text-ink-2">{reply.answer.text}</Text>
-          {open && (
-            <View className="mt-3.5 flex-row">
-              <ActionButton label={open.label} onPress={() => router.push(open.href)} />
-            </View>
-          )}
+          ))}
         </View>
       )}
+
+      <View accessibilityLiveRegion="polite" className="gap-3">
+        {messages.map((m) => (m.role === 'user'
+          ? <Text key={m.id} className="self-end bg-soft px-4 py-2.5 text-start font-semibold text-[15px] leading-[21px] text-ink" style={{ borderRadius: 18, maxWidth: '85%' }}>{m.text}</Text>
+          : <Answer key={m.id} message={m} />))}
+        {pending && (
+          <>
+            <Text className="self-end bg-soft px-4 py-2.5 text-start font-semibold text-[15px] leading-[21px] text-ink" style={{ borderRadius: 18, maxWidth: '85%' }}>{pending}</Text>
+            <View className="flex-row items-center gap-2.5 px-1">
+              <ActivityIndicator color={colors.wine} />
+              <Text className="font-normal text-[15px] text-ink-2">Usra is looking through your record…</Text>
+            </View>
+          </>
+        )}
+        <InlineError error={send.error} />
+      </View>
+
+      {messages.length > 0 && !pending && (
+        <PressableFeedback onPress={() => setFresh(true)} accessibilityRole="button" className="min-h-11 justify-center self-start">
+          <Text className="font-bold text-[15px] text-wine">Start a new question</Text>
+        </PressableFeedback>
+      )}
+      <Text className="text-start font-normal text-[13px] leading-[18px] text-ink-3">
+        Usra answers from your family’s record and doesn’t give medical advice. In an emergency, call 999.
+      </Text>
     </View>
   );
 }

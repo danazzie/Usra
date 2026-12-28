@@ -10,3 +10,11 @@
 .archify/
 node_modules/
 .env
+
+# Local MVP database and server data
+.localdb/
+server/storage/
+server/.models/
+
+# The fictional sample documents the evals read
+!server/evals/documents/*.pdf

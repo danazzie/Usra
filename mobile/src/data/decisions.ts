@@ -1,9 +1,12 @@
+import { useQuery } from '@tanstack/react-query';
 import type { Href } from 'expo-router';
 
-import type { Approvals, PersonId } from '@/data/demo';
+import { api } from '@/api/client';
+import type { Delivery, TaskSummary } from '@/api/types';
 
 export type Decision = {
-  who: PersonId;
+  /** The person's id. */
+  who: string;
   topic: string;
   /** How Usra is handling it. */
   channel: string;
@@ -11,14 +14,27 @@ export type Decision = {
   href: Href;
 };
 
-/** Everything waiting for the user's OK. Today and the Usra tab both show this list. */
-export function pendingDecisions(approvals: Approvals): Decision[] {
-  const decisions: Decision[] = [];
-  if (approvals.insuranceCard === 'waiting') {
-    decisions.push({ who: 'sara', topic: 'Contact lenses', channel: 'WhatsApp · Corniche Optics', question: 'Send your insurance card to Corniche Optics?', href: '/task/lenses' });
-  }
-  if (!approvals.dentalBooked) {
-    decisions.push({ who: 'omar', topic: 'Dentist, due by 6 Jan', channel: 'Online booking', question: 'Choose from 3 dentists', href: '/booking' });
-  }
-  return decisions;
+/** Everything Usra is doing for the family. Today, Family, a person's page and the Usra tab share this. */
+export function useTasks() {
+  return useQuery({
+    queryKey: ['tasks'],
+    queryFn: () => api<{ tasks: TaskSummary[]; deliveries: Delivery[] }>('/tasks'),
+    refetchInterval: 10_000,
+  });
+}
+
+const questionFor = (t: TaskSummary) =>
+  t.question ? (t.kind === 'share' ? `Send your insurance card to ${t.counterparty?.replace(' (demo)', '')}?` : t.question.replace(/\.$/, '?').replace(/^Book /, 'Book '))
+  : t.kind === 'booking' ? 'Choose a place and time' : t.note;
+
+/** What waits for the user's OK. Opens the full request; nothing is ever approved from a list. */
+export function useDecisions(): Decision[] {
+  const tasks = useTasks();
+  return (tasks.data?.tasks ?? []).filter((t) => t.group === 'needs_you').map((t) => ({
+    who: t.personId,
+    topic: t.title.replace(` for ${t.personName}`, ''),
+    channel: [t.channel, t.counterparty].filter(Boolean).join(' · '),
+    question: questionFor(t),
+    href: `/task/${t.id}` as Href,
+  }));
 }
