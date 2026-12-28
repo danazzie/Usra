@@ -1,0 +1,42 @@
+# Usra MVP build plan
+
+Goal: the 41 **Competition** stories working for real, on Dana's Mac, used from a phone in Expo Go. Decided 26 December 2026:
+
+- **Runs on the Mac first.** Server, database and files live on the Mac; the phone reaches them over Wi-Fi. A cloud host comes later.
+- **Real Claude.** It reads documents and answers questions. Dana creates an Anthropic API key and puts it in `server/.env` herself (never committed).
+- **Sign-in by email code.** While on the Mac, the code is printed in the server log instead of being emailed.
+- **All 41 competition stories,** built in the order below. Each milestone works end to end before the next starts.
+- **Fictional data only.** The demo family, clinics, pharmacy and insurer are made up. No real health data goes on the Mac.
+
+## How it fits together
+
+```
+phone (Expo Go) ──Wi-Fi──► server/ (Node + TypeScript) ──► PostgreSQL 16 (db/migrations, row-level security)
+                                   │                    └─► files in server/storage/<household>/...
+                                   └─► Claude API (reading documents, Usra chat, simulated clinic replies)
+```
+
+- The server sets `app.user_id` in every transaction, so the database's row-level security decides what each person sees, as designed.
+- Usra's agents run as `usra_worker` and can only draft. A person approves.
+- Clinics, the pharmacy and phone calls are **simulated**. Usra writes the message to the clinic, and the clinic's reply comes from a fictional directory. No real clinic is contacted.
+
+## Milestones
+
+**Status, 26 December 2026:** milestones 0–7 are built and checked in the browser; 22 server tests pass on a freshly built database. Left: Dana's 20 minutes on the phone ([DEMO.md](DEMO.md)).
+
+| # | Milestone | Stories | Needs from Dana |
+|---|---|---|---|
+| 0 | **Foundations:** local database scripts, the server, the demo family seeded, the app reading from the server instead of built-in data | – | Nothing |
+| 1 | **Sign-in and family:** email code, today's screen, the week for everyone who shares, one record per person, family documents | TD1–4, HR1, HR11 | Nothing |
+| 2 | **Inbox with real reading:** add a photo or PDF, Claude finds names, dates and places with the exact quote, check and correct, ask whose it is, add dates to the calendar, move or remove, spot duplicates, notice a recommended check-up | IN1–7, BK1, HR9 | **Anthropic API key** |
+| 3 | **Records:** allergies first (and "none recorded"), add or change allergies, vaccination card, records by field, results by type, time filter, insurance card with the number hidden, medicines and supplies | HR2, HR3, HR5–8, IC1, MS1 | Nothing |
+| 4 | **Usra chat:** ask in your own words, answers that show the source document, medical questions sent to a doctor or pharmacist, emergency number at once, plain "I can't do that", list of everything Usra is handling | US1–6 | Nothing |
+| 5 | **Approvals and booking:** what will be shared, with whom and why; press and hold; no or later; compare clinics by insurance, travel time and slots; clashes with the week; book and add to the calendar; stop a call; read the exchange; delivery tracking | AP1–5, BK2–4, MS5 | Nothing |
+| 6 | **Prevention reminders:** vaccines by age, boosters, check-ups by country, with a short description and source | RM3–5 | **Guidance decision** (below) |
+| 7 | **Demo-ready:** a full run-through on the phone, a reset button for the demo family, and a test pass | All | 20 minutes on your phone |
+
+## Decisions still open
+
+1. **Vaccine and check-up guidance (milestone 6). Decided:** the database shows guidance only once a named person has approved it. For the competition we use demo guidance taken from Qatar's published schedule, marked in the app as "Demo: not yet reviewed by a clinician". Real families get guidance only after a clinician signs it off.
+2. **Sign-up with mobile or username (GS1)** is a Pilot story, so the MVP signs in by email only.
+3. **Cost.** Claude costs cents per document or chat with test data. A spending limit on the API key is worth setting.

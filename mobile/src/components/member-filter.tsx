@@ -2,22 +2,25 @@ import { Image } from 'expo-image';
 import { PressableFeedback } from 'heroui-native';
 import { ScrollView, Text, View } from 'react-native';
 
-import { portraits } from '@/components/art';
-import { people, personIds, type Filter, type PersonId } from '@/data/demo';
-import { personColors } from '@/theme/colors';
+import { usePeople } from '@/state/people';
 
-function Portrait({ who, selected }: { who: PersonId; selected: boolean }) {
+function Portrait({ who, selected }: { who: string; selected: boolean }) {
+  const { look } = usePeople();
+  const l = look(who);
   return (
     <View className={`size-[30px] items-center justify-center rounded-full ${selected ? 'bg-ink' : 'bg-white'}`}>
-      <View className="size-[26px] overflow-hidden rounded-full" style={{ backgroundColor: personColors[who].fill }}>
-        <Image source={portraits[who]} style={{ width: 26, height: 26, transform: [{ scale: 1.12 }] }} />
+      <View className="size-[26px] overflow-hidden rounded-full" style={{ backgroundColor: l.fill }}>
+        <Image source={l.portrait} style={{ width: 26, height: 26, transform: [{ scale: 1.12 }] }} />
       </View>
     </View>
   );
 }
 
-export function MemberFilter({ value, onChange }: { value: Filter; onChange: (next: Filter) => void }) {
-  const options: Filter[] = ['all', ...personIds];
+/** Everyone, or one person you can see. */
+export function MemberFilter({ value, onChange }: { value: string; onChange: (next: string) => void }) {
+  const { list } = usePeople();
+  const options = ['all', ...list.filter((p) => p.canOpen).map((p) => p.id)];
+  const { name } = usePeople();
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="gap-2 px-5 pt-3.5">
       {options.map((id) => {
@@ -33,7 +36,7 @@ export function MemberFilter({ value, onChange }: { value: Filter; onChange: (ne
           >
             {id !== 'all' && <Portrait who={id} selected={selected} />}
             <Text className={`font-semibold text-sm ${selected ? 'text-white' : 'text-ink-2'}`}>
-              {id === 'all' ? 'Everyone' : people[id].name}
+              {id === 'all' ? 'Everyone' : name(id)}
             </Text>
           </PressableFeedback>
         );

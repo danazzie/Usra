@@ -37,11 +37,24 @@ END
 $roles$;
 
 -- Re-assert attributes every time, in case a role pre-existed with others.
-ALTER ROLE usra_owner  NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE;
-ALTER ROLE usra_authz  NOSUPERUSER BYPASSRLS   NOCREATEDB NOCREATEROLE;
-ALTER ROLE usra_app    NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE;
-ALTER ROLE usra_worker NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE;
-ALTER ROLE usra_ops    NOSUPERUSER BYPASSRLS   NOCREATEDB NOCREATEROLE;
+-- Only a superuser may name SUPERUSER. On managed Postgres (Neon, for the cloud
+-- demo) the admin is not one; roles it creates start NOSUPERUSER anyway.
+DO $attrs$
+BEGIN
+  IF (SELECT rolsuper FROM pg_roles WHERE rolname = current_user) THEN
+    ALTER ROLE usra_owner  NOSUPERUSER;
+    ALTER ROLE usra_authz  NOSUPERUSER;
+    ALTER ROLE usra_app    NOSUPERUSER;
+    ALTER ROLE usra_worker NOSUPERUSER;
+    ALTER ROLE usra_ops    NOSUPERUSER;
+  END IF;
+  ALTER ROLE usra_owner  NOBYPASSRLS NOCREATEDB NOCREATEROLE;
+  ALTER ROLE usra_authz  BYPASSRLS   NOCREATEDB NOCREATEROLE;
+  ALTER ROLE usra_app    NOBYPASSRLS NOCREATEDB NOCREATEROLE;
+  ALTER ROLE usra_worker NOBYPASSRLS NOCREATEDB NOCREATEROLE;
+  ALTER ROLE usra_ops    BYPASSRLS   NOCREATEDB NOCREATEROLE;
+END
+$attrs$;
 
 -- Nothing this migration creates is executable by PUBLIC by default.
 ALTER DEFAULT PRIVILEGES FOR ROLE usra_owner REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;

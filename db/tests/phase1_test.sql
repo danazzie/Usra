@@ -1,6 +1,6 @@
 -- =============================================================================
 -- Usra · Phase 1 schema tests
--- Run on a SCRATCH database after 0001_core.sql, as a superuser, so the
+-- Run on a SCRATCH database after 0001_core.sql and 0003_user_stories.sql, as a superuser, so the
 -- script can switch between roles:
 --   psql -X -v ON_ERROR_STOP=1 -At -d <scratch_db> -f db/tests/phase1_test.sql
 -- Every check prints "PASS: ..." or stops the script with "FAIL: ...".
@@ -81,29 +81,29 @@ END $$;
 
 \echo '== setup: sign-up through the app role =='
 BEGIN; SET LOCAL ROLE usra_app; SET LOCAL app.user_id = :'H';
-INSERT INTO usra.users (id, phone_e164, display_name, locale) VALUES (:'H', '+97455500001', 'Huda', 'en');
+INSERT INTO usra.users (id, phone_e164, phone_verified_at, display_name) VALUES (:'H', '+97455500001', now(), 'Huda');
 SELECT usra.create_household('Huda', 'QA', 'Huda') AS hh_huda \gset
 SELECT id AS p_huda FROM usra.persons WHERE user_id = :'H' \gset
 COMMIT;
 
 BEGIN; SET LOCAL ROLE usra_app; SET LOCAL app.user_id = :'S';
-INSERT INTO usra.users (id, phone_e164, display_name, locale) VALUES (:'S', '+97455500002', 'Sara', 'en');
+INSERT INTO usra.users (id, phone_e164, phone_verified_at, display_name) VALUES (:'S', '+97455500002', now(), 'Sara');
 SELECT usra.create_household('Sara', 'QA', 'Sara') AS hh_sara \gset
 SELECT id AS p_sara FROM usra.persons WHERE user_id = :'S' \gset
 COMMIT;
 
 BEGIN; SET LOCAL ROLE usra_app; SET LOCAL app.user_id = :'A';
-INSERT INTO usra.users (id, phone_e164, display_name, locale) VALUES (:'A', '+97455500003', 'Ahmed', 'en');
+INSERT INTO usra.users (id, phone_e164, phone_verified_at, display_name) VALUES (:'A', '+97455500003', now(), 'Ahmed');
 SELECT usra.create_household('Ahmed family', 'QA', 'Ahmed') AS hh_ahmed \gset
 SELECT id AS p_ahmed FROM usra.persons WHERE user_id = :'A' \gset
 COMMIT;
 
 BEGIN; SET LOCAL ROLE usra_app; SET LOCAL app.user_id = :'N';
-INSERT INTO usra.users (id, phone_e164, display_name, locale) VALUES (:'N', '+97455500004', 'Noor', 'en');
+INSERT INTO usra.users (id, phone_e164, phone_verified_at, display_name) VALUES (:'N', '+97455500004', now(), 'Noor');
 COMMIT;
 
 BEGIN; SET LOCAL ROLE usra_app; SET LOCAL app.user_id = :'O';
-INSERT INTO usra.users (id, phone_e164, display_name, locale) VALUES (:'O', '+97455500005', 'Omar', 'en');
+INSERT INTO usra.users (id, phone_e164, phone_verified_at, display_name) VALUES (:'O', '+97455500005', now(), 'Omar');
 SELECT usra.create_household('Omar', 'QA', 'Omar') AS hh_omar \gset
 SELECT id AS p_omar FROM usra.persons WHERE user_id = :'O' \gset
 COMMIT;
@@ -116,13 +116,14 @@ COMMIT;
 
 \echo '== setup: Ahmed adds Noor (co-manager) and Layla (minor) =='
 BEGIN; SET LOCAL ROLE usra_app; SET LOCAL app.user_id = :'A';
-INSERT INTO usra.household_members (household_id, user_id, role, invited_by_user_id) VALUES (:'hh_ahmed', :'N', 'co_manager', :'A');
+INSERT INTO usra.household_invitations (household_id, role, invitee_label, token_sha256, invited_by_user_id, expires_at)
+VALUES (:'hh_ahmed', 'co_manager', 'Noor', sha256('invite-noor'), :'A', now() + interval '7 days');
 INSERT INTO usra.persons (household_id, managed_by_user_id, display_name, relationship, date_of_birth, is_minor, created_by_user_id)
 VALUES (:'hh_ahmed', :'A', 'Layla', 'daughter', '2018-04-02', true, :'A') RETURNING id AS p_layla \gset
 COMMIT;
 BEGIN; SET LOCAL ROLE usra_app; SET LOCAL app.user_id = :'N';
-INSERT INTO usra.persons (household_id, user_id, display_name, relationship, created_by_user_id)
-VALUES (:'hh_ahmed', :'N', 'Noor', 'self', :'N') RETURNING id AS p_noor \gset
+SELECT usra.accept_household_invitation(sha256('invite-noor'), 'Noor') AS hh_joined \gset
+SELECT id AS p_noor FROM usra.persons WHERE user_id = :'N' \gset
 COMMIT;
 
 \echo '== setup: Huda uploads a discharge letter; the worker reads it; Huda reviews =='
@@ -408,6 +409,10 @@ BEGIN; SET LOCAL ROLE usra_app; SET LOCAL app.user_id = :'H';
 SELECT t.fails(format($q$INSERT INTO usra.persons (household_id, managed_by_user_id, display_name, created_by_user_id)
   VALUES (%L, %L, 'Second profile', %L)$q$, :'hh_huda', :'H', :'H'), 'UQ002', 'Individual plan: a 2nd profile is rejected');
 SELECT t.fails(format($q$INSERT INTO usra.household_members (household_id, user_id, role) VALUES (%L, %L, 'co_manager')$q$, :'hh_huda', :'S'),
+  '42501', 'the app cannot add a member directly (they must accept an invitation)');
+COMMIT;
+BEGIN; SET LOCAL ROLE usra_ops;
+SELECT t.fails(format($q$INSERT INTO usra.household_members (household_id, user_id, role) VALUES (%L, %L, 'co_manager')$q$, :'hh_huda', :'S'),
   'UQ002', 'Individual plan: a co-manager is rejected');
 COMMIT;
 BEGIN; SET LOCAL ROLE usra_app; SET LOCAL app.user_id = :'A';
@@ -417,13 +422,17 @@ INSERT INTO usra.persons (household_id, managed_by_user_id, display_name, is_min
 SELECT t.eq((SELECT count(*) FROM usra.persons WHERE household_id = :'hh_ahmed'), 6, 'Family plan: profiles 4-6 accepted');
 SELECT t.fails(format($q$INSERT INTO usra.persons (household_id, managed_by_user_id, display_name, created_by_user_id)
   VALUES (%L, %L, 'Seventh', %L)$q$, :'hh_ahmed', :'A', :'A'), 'UQ002', 'Family plan: a 7th profile is rejected');
-SELECT t.fails(format($q$INSERT INTO usra.household_members (household_id, user_id, role) VALUES (%L, %L, 'co_manager')$q$, :'hh_ahmed', :'S'),
-  'UQ002', 'Family plan: a 2nd co-manager is rejected (assumed limit 1)');
 UPDATE usra.persons SET archived_at = now() WHERE household_id = :'hh_ahmed' AND display_name = 'Grandpa';
 INSERT INTO usra.persons (household_id, managed_by_user_id, display_name, created_by_user_id) VALUES (:'hh_ahmed', :'A', 'Aunt', :'A');
 SELECT 'PASS: archiving a profile frees a slot';
 COMMIT;
 BEGIN; SET LOCAL ROLE usra_ops;
+INSERT INTO usra.users (id, phone_e164) SELECT ('c0000000-0000-4000-8000-00000000000' || g)::uuid, '+9745550010' || g FROM generate_series(1, 5) g;
+INSERT INTO usra.household_members (household_id, user_id, role)
+SELECT :'hh_ahmed', ('c0000000-0000-4000-8000-00000000000' || g)::uuid, 'co_manager' FROM generate_series(1, 4) g;
+SELECT t.fails(format($q$INSERT INTO usra.household_members (household_id, user_id, role) VALUES (%L, 'c0000000-0000-4000-8000-000000000005', 'co_manager')$q$, :'hh_ahmed'),
+  'UQ002', 'Family plan: 5 co-managers fit, a 6th is rejected');
+DELETE FROM usra.household_members WHERE household_id = :'hh_ahmed' AND user_id::text LIKE 'c0000000%';
 SELECT t.fails(format($q$UPDATE usra.households SET plan = 'individual' WHERE id = %L$q$, :'hh_ahmed'), 'UQ002', 'downgrading Family -> Individual with 6 profiles is rejected');
 UPDATE usra.households SET plan = 'family' WHERE id = :'hh_huda';
 SELECT 'PASS: upgrading Individual -> Family is a plan change only (no data moves)';

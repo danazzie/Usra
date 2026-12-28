@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "usra": {
+      "command": "npm",
+      "args": ["--prefix", "server", "run", "--silent", "mcp"],
+      "env": { "USRA_TOKEN": "${USRA_TOKEN}" }
+    }
+  }
+}

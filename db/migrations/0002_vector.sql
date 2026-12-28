@@ -1,9 +1,9 @@
 -- =============================================================================
 -- Usra · 0002_vector.sql · embeddings for document_chunks (requires pgvector)
 --
--- STATUS: NOT EXECUTED. pgvector was not installed on the machine where the
--- schema was tested, so this file has never been run. Test it on a database
--- with pgvector >= 0.5 (HNSW) before relying on it.
+-- STATUS: tested on 28 Dec 2026 with pgvector 1.0.0 (built from source for
+-- PostgreSQL 16; Homebrew's pgvector only supports 18 and 19). scripts/db.sh
+-- skips it when pgvector is missing, and search then uses full text only.
 --
 -- Not wrapped in a transaction: CREATE INDEX CONCURRENTLY cannot run inside
 -- one. Run file-by-file, WITHOUT --single-transaction:
@@ -25,11 +25,11 @@ SET ROLE usra_owner;
 
 -- Nullable, no default: instant (no table rewrite). Brief ACCESS EXCLUSIVE lock,
 -- bounded by lock_timeout.
--- Dimension 1024 is an ASSUMPTION (a multilingual model such as bge-m3 or
--- multilingual-e5-large). Change it before the first run if the chosen model
--- differs; changing it later means a new column and re-embedding.
+-- 384 dimensions: multilingual-e5-small, run locally (English and Arabic, free,
+-- documents never leave the server to be embedded). A larger model means a new
+-- column and re-embedding every chunk.
 ALTER TABLE usra.document_chunks
-  ADD COLUMN IF NOT EXISTS embedding public.vector(1024),
+  ADD COLUMN IF NOT EXISTS embedding public.vector(384),
   ADD COLUMN IF NOT EXISTS embedding_model text CHECK (char_length(embedding_model) <= 100);
 
 -- The worker re-embeds chunks when the model changes.

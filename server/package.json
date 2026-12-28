@@ -1,0 +1,37 @@
+{
+  "name": "usra-server",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch --env-file-if-exists=.env src/index.ts",
+    "start": "tsx --env-file-if-exists=.env src/index.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "LANGSMITH_TRACING=false USRA_FAKE_CLAUDE=0 tsx --test --test-concurrency=1 --env-file-if-exists=.env test/*.test.ts",
+    "evals": "USRA_DB=usra_eval USRA_FAKE_CLAUDE=0 tsx --env-file-if-exists=.env evals/run.ts",
+    "evals:rag": "USRA_DB=usra_eval USRA_FAKE_CLAUDE=0 LANGSMITH_TRACING=false tsx --env-file-if-exists=.env evals/rag.ts",
+    "rag:backfill": "LANGSMITH_TRACING=false tsx --env-file-if-exists=.env src/rag/backfill.ts",
+    "mcp": "tsx --env-file-if-exists=.env src/mcp/server.ts",
+    "mcp:token": "tsx --env-file-if-exists=.env src/mcp/token.ts",
+    "db:migrate": "tsx src/migrate.ts"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
+    "@hono/node-server": "^2.2.0",
+    "@huggingface/transformers": "^4.4.0",
+    "@langchain/core": "^1.5.7",
+    "@langchain/langgraph": "^1.8.2",
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "hono": "^5.0.6",
+    "langsmith": "^0.16.2",
+    "mammoth": "^1.13.1",
+    "pg": "^8.23.1",
+    "unpdf": "^3.1.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/pg": "^8.23.1",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2"
+  }
+}

@@ -7,10 +7,14 @@ import Svg, { Line } from 'react-native-svg';
 import { careArt } from '@/components/art';
 import { Icon } from '@/components/icons';
 import { StatusLine } from '@/components/status';
-import { needsOk, type DayItem } from '@/data/demo';
-import { colors, personColors } from '@/theme/colors';
+import type { TimelineItem } from '@/data/live';
+import { usePeople } from '@/state/people';
+import { colors } from '@/theme/colors';
 
-function TimelineRow({ item, isLast, onOpen }: { item: DayItem; isLast: boolean; onOpen: (href: Href) => void }) {
+const needsOk = (item: TimelineItem) => !!item.status?.some((s) => s.kind === 'needsOk');
+
+function TimelineRow({ item, isLast, onOpen }: { item: TimelineItem; isLast: boolean; onOpen: (href: Href) => void }) {
+  const { look } = usePeople();
   const body = (
     <>
       <Text className="text-start font-semibold text-[12.5px] text-ink-3">{item.meta}</Text>
@@ -34,7 +38,7 @@ function TimelineRow({ item, isLast, onOpen }: { item: DayItem; isLast: boolean;
       <View className="w-12 items-center">
         <View
           className="w-11 flex-1 items-center rounded-[22px] pt-[3px]"
-          style={{ minHeight: item.pillHeight ?? 44, backgroundColor: personColors[item.who].fill, opacity: item.done ? 0.5 : 1 }}
+          style={{ minHeight: item.pillHeight ?? 44, backgroundColor: look(item.who).fill, opacity: item.done ? 0.5 : 1 }}
         >
           <Image
             source={careArt[item.art]}
@@ -52,7 +56,7 @@ function TimelineRow({ item, isLast, onOpen }: { item: DayItem; isLast: boolean;
 
       {item.href ? (
         <PressableFeedback
-          onPress={() => onOpen(item.href!)}
+          onPress={() => onOpen(item.href as Href)}
           accessibilityRole="button"
           accessibilityLabel={`${item.title}. ${item.meta}${needsOk(item) ? '. Needs your OK' : ''}`}
           className="flex-1 pb-5 pt-[5px]"
@@ -74,7 +78,7 @@ function TimelineRow({ item, isLast, onOpen }: { item: DayItem; isLast: boolean;
   );
 }
 
-export function Timeline({ items, onOpen }: { items: DayItem[]; onOpen: (href: Href) => void }) {
+export function Timeline({ items, onOpen }: { items: TimelineItem[]; onOpen: (href: Href) => void }) {
   return (
     <View className="px-5 pt-[18px]">
       {items.map((item, index) => (
