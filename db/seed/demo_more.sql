@@ -30,6 +30,10 @@ INSERT INTO usra.coverages (id, household_id, person_id, insurer_name, plan_name
   (pg_temp.demo_id('more:cover:layla'), :'hh', :'p_layla', 'Doha Health Plus', 'Family Gold', 'DHP 4471 0932 21', date_trunc('year', current_date)::date, (date_trunc('year', current_date) + interval '1 year - 1 day')::date, :'sara')
 ON CONFLICT (id) DO NOTHING;
 
+-- Mama has her own policy. It ends soon, so there is a renewal to be reminded of whatever the date is.
+UPDATE usra.coverages SET valid_from = (current_date + 24 - interval '1 year')::date, valid_until = current_date + 24
+ WHERE household_id = :'hh' AND person_id = :'p_mama' AND valid_until <> current_date + 24;
+
 WITH layla AS (SELECT date_of_birth AS dob FROM usra.persons WHERE id = :'p_layla')
 INSERT INTO usra.passport_facts (id, household_id, person_id, kind, value, origin, approved_by_user_id, medical_field, prevention_code, occurred_on, approved_at)
 SELECT pg_temp.demo_id('more:vaccine:layla:' || v.code), :'hh', :'p_layla', 'immunisation_record', jsonb_build_object('label', v.label, 'place', v.place),

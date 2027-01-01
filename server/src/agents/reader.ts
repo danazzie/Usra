@@ -2,8 +2,11 @@ import Anthropic from '@anthropic-ai/sdk';
 import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod';
 import { z } from 'zod/v4';
 
-import { fakeClaude, type Tuning, traceClaude, traceStep } from '../tracing.ts';
+import { callCost, fakeClaude, type Tuning, traceClaude, traceStep } from '../tracing.ts';
 import { config } from '../config.ts';
+import { chatModel, holdFor, liveChat } from '../live-chat.ts';
+import { sampleReading } from '../voice-notes.ts';
+import { longDate } from '../dates.ts';
 import { asAgent, type Db } from '../db.ts';
 import { listPeople } from '../people.ts';
 import { localDate } from '../routes/week.ts';
@@ -74,11 +77,21 @@ Rules:
 - "No changes" lines (such as "no medication changes today") are not items on their own.
 - If the document is not about health or care, set is_health_document to false and return no items.`;
 
+/** IN10: added for a note someone said or typed. It may be loose, and about anyone in the family. */
+const VOICE_RULES = `This is not a letter but a note a family member spoke or typed, perhaps turned into text from a recording. The rules above still hold, and also:
+- The day it was said is given below as today. "Today", "yesterday" and "next Wednesday" count from it, and document_date is that day.
+- Report only what was said. If something needed is missing or unclear (which day, which strength), leave it out and say in details what was not said. Use confidence "medium" at most for that item.
+- A dose someone already gave or took is something that happened (kind "visit", with the dose in details), never a medicine to take.
+- "Stopped" or "changed" a medicine is an instruction to check with the prescriber, not a new medicine.
+- "I" and "me" are the person who made the note, named below. If the note names nobody and doesn't say "me", set for_person_id to null.
+- The title starts with "Voice note: ".`;
+const VOICE_TOKENS = 4000;
+
 const confidenceValue = { high: 0.95, medium: 0.75, low: 0.4 } as const;
 const isDate = (s: string | null) => (s && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s)) ? s : null);
 const isTime = (s: string | null) => (s && /^([01]\d|2[0-3]):[0-5]\d$/.test(s) ? s : null);
 
-type Stored = { id: string; household_id: string; uploaded_by_user_id: string; object_key: string; content_type: string; person_id: string | null };
+type Stored = { id: string; household_id: string; uploaded_by_user_id: string; object_key: string; content_type: string; person_id: string | null; source_channel: string };
 
 /** PDFs and photos go to Claude as they are (it sees the layout). Word and web pages go as their parsed text. */
 function documentBlock(item: Stored, data: Buffer, pages: Page[]): Anthropic.Beta.BetaContentBlockParam {
@@ -100,16 +113,21 @@ async function setStatus(db: Db, id: string, status: string, reason: string | nu
 }
 
 /** Claude reads the file. Separate from the database so it can be tested on its own. */
-export async function readWithClaude(content: Anthropic.Beta.BetaContentBlockParam, context: string, tuning: Tuning = {}): Promise<Reading> {
+export async function readWithClaude(
+  content: Anthropic.Beta.BetaContentBlockParam, context: string, tuning: Tuning & { voice?: true } = {},
+): Promise<Reading> {
   if (!config.anthropicKey && !fakeClaude) throw new ReaderError('Usra can’t read documents yet: the server has no Claude key.');
   const client = new Anthropic({ apiKey: config.anthropicKey });
   const request = {
     model: tuning.model ?? MODEL,
-    max_tokens: 16000,
+    max_tokens: tuning.voice ? VOICE_TOKENS : 16000,
     betas: ['server-side-fallback-2026-07-01'],
     fallbacks: 'default' as const,
     output_config: { effort: tuning.effort ?? ('medium' as const), format: betaZodOutputFormat(Reading) },
-    system: [{ type: 'text' as const, text: SYSTEM, cache_control: { type: 'ephemeral' as const } }],   // the same rules for every document
+    system: [{
+      type: 'text' as const, text: tuning.voice ? `${SYSTEM}\n\n${VOICE_RULES}` : SYSTEM,
+      cache_control: { type: 'ephemeral' as const },   // the same rules for every document
+    }],
     messages: [{ role: 'user' as const, content: [content, { type: 'text' as const, text: context }] }],
   };
   const response = await traceClaude('Claude reads the document', request, () => client.beta.messages.parse(request), (): Reading => ({
@@ -119,7 +137,8 @@ export async function readWithClaude(content: Anthropic.Beta.BetaContentBlockPar
       kind: 'instruction', label: 'Fake item', date: null, time: null, end_time: null, place: null, details: 'Fake mode is on (USRA_FAKE_CLAUDE=1).',
       recommended: false, due_within_days: null, result_type: null, source_page: 1, source_quote: 'Fake mode', confidence: 'low',
     }],
-  }));
+  }), tuning.voice && liveChat());
+  tuning.onCost?.(response.model === 'fake' ? 0 : callCost(response.model, response.usage));
   if (response.stop_reason === 'refusal') throw new ReaderError('Usra couldn’t read this document.');
   if (response.stop_reason === 'max_tokens') throw new ReaderError('This document is too long for Usra to read in one go.');
   if (!response.parsed_output) throw new ReaderError('Usra couldn’t make sense of this document.');
@@ -128,19 +147,40 @@ export async function readWithClaude(content: Anthropic.Beta.BetaContentBlockPar
 
 export class ReaderError extends Error {}
 
+/** A short note, so the chat's cheaper model and its spending limits apply (live-chat.ts). */
+async function readVoice(userId: string, text: string, context: string): Promise<Reading> {
+  const model = chatModel();
+  const hold = await holdFor(userId, model, SYSTEM.length + VOICE_RULES.length + 8000 + context.length + text.length, VOICE_TOKENS);
+  if ('reached' in hold) {
+    throw new ReaderError(hold.reached === 'daily'
+      ? 'This demo has read all the notes it can today. Yours is saved: try again tomorrow.'
+      : 'This demo’s budget is used up, so Usra can’t read your note. It is saved. The sample notes still work.');
+  }
+  let cost: number | null = null;
+  try {
+    const block = { type: 'document' as const, source: { type: 'text' as const, media_type: 'text/plain' as const, data: text } };
+    return await readWithClaude(block, context, { voice: true, model, onCost: (usd) => { cost = usd; } });
+  } finally {
+    await hold.settle(cost);
+  }
+}
+
+/** Words that were never said must not look certain: speech has no page to check against. */
+const plainWords = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+
 const running = new Set<string>();
 
 /**
  * Reads one inbox item as Usra's agent, acting for the person who added it.
  * The agent can only draft: it writes extracted items for the person to check.
  */
-async function readDocumentRun(inboxItemId: string, userId: string, read: typeof readWithClaude = readWithClaude) {
+async function readDocumentRun(inboxItemId: string, userId: string, read: (content: Anthropic.Beta.BetaContentBlockParam, context: string) => Promise<Reading> = readWithClaude) {
   if (running.has(inboxItemId)) return;
   running.add(inboxItemId);
   try {
     const item = await asAgent(userId, async (db) => {
       const r = await db.query<Stored>(
-        `SELECT id, household_id, uploaded_by_user_id, object_key, content_type, person_id FROM usra.inbox_items WHERE id = $1`, [inboxItemId]);
+        `SELECT id, household_id, uploaded_by_user_id, object_key, content_type, person_id, source_channel FROM usra.inbox_items WHERE id = $1`, [inboxItemId]);
       if (!r.rows[0]) return null;
       await setStatus(db, inboxItemId, 'reading', null);
       return r.rows[0];
@@ -153,14 +193,23 @@ async function readDocumentRun(inboxItemId: string, userId: string, read: typeof
     }));
     const today = localDate(new Date(), timezone);
     const family = people.map((p) => `- id ${p.id}: ${p.name} (${p.label}${p.age ? `, age ${p.age}` : ''})`).join('\n');
-    const context = `Today is ${today} (${timezone}).\nThe family:\n${family}\n\nRead the document above.`;
+    const voice = item.source_channel === 'voice';
+    const speaker = voice ? `\nThe person who made the note: ${people.find((p) => p.relation === 'self')?.name ?? 'not in the family list'}.` : '';
+    const context = `Today is ${voice ? `${longDate(today)}, ` : ''}${today} (${timezone}).\nThe family:\n${family}${speaker}\n\nRead the document above.`;
 
     let reading: Reading;
     let pages: Page[] = [];
     try {
       const data = await readStored(item.object_key);
       pages = hasTextLayer(item.content_type) ? await parsePages(item.content_type, data).catch(() => []) : [];
-      reading = await read(documentBlock(item, data, pages), context);
+      if (voice) {
+        const text = data.toString('utf8');
+        reading = (fakeClaude && sampleReading(text, today, people)) || await readVoice(userId, text, context);
+        const said = plainWords(text);
+        for (const it of reading.items) if (!said.includes(plainWords(it.source_quote))) it.confidence = 'low';
+      } else {
+        reading = await read(documentBlock(item, data, pages), context);
+      }
     } catch (error) {
       const reason = error instanceof ReaderError ? error.message
         : error instanceof Anthropic.AuthenticationError ? 'Usra can’t read documents: the Claude key on the server was not accepted.'

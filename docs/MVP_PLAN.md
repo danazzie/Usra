@@ -35,6 +35,23 @@ phone (Expo Go) ──Wi-Fi──► server/ (Node + TypeScript) ──► Postg
 | 6 | **Prevention reminders:** vaccines by age, boosters, check-ups by country, with a short description and source | RM3–5 | **Guidance decision** (below) |
 | 7 | **Demo-ready:** a full run-through on the phone, a reset button for the demo family, and a test pass | All | 20 minutes on your phone |
 
+## Pilot stories added, 1 January 2027
+
+Twelve stories from the next phase, plus voice updates (IN10). They use tables the database already had, so there is no new migration. Tests: `server/test/pilot-stories.test.ts`.
+
+| Group | Stories | What works |
+|---|---|---|
+| Sharing and privacy | PR2, PR3, PR4, PR7, PR10 | See who can see a record, switch each permission on or off, take it all back; share chosen documents with a doctor by QR code or link (1, 7 or 30 days, cancel any time); a list of who opened the record and what was shared |
+| Adding things yourself | TD5, HR4, IN9 | Add or change an appointment; add or change conditions and medicines; search documents by title or by the words inside |
+| Reminders in the app | RM2, MS2, MS3, IC2 | Refills, expiry dates, policy renewals and appointments on Today, with "Got it" or "Remind me closer to the time" |
+| Voice updates | IN10 | Say or type a note; Usra sorts it into visits, results, medicines and dates; nothing is saved until the person checks it |
+
+Limits:
+
+- Reminders show in the app only. There are no push notifications yet.
+- Recording needs an `OPENAI_API_KEY` on the server, which turns speech into text; the sound is not kept. Without it, typing, the phone keyboard's microphone and the sample notes still work.
+- In Expo Go, pick an audio file or type; the record button is in the web version.
+
 ## Decisions still open
 
 1. **Vaccine and check-up guidance (milestone 6). Decided:** the database shows guidance only once a named person has approved it. For the competition we use demo guidance taken from Qatar's published schedule, marked in the app as "Demo: not yet reviewed by a clinician". Real families get guidance only after a clinician signs it off.

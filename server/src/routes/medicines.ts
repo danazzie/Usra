@@ -1,0 +1,76 @@
+// HR4: a medicine typed in by hand. With a count ("30 tablets, one a day") it is tracked as a supply,
+// so Usra can say when it runs out (MS2) or expires (MS3). Without one it is only part of the record.
+// Directions are kept as the person copies them from the label; Usra never suggests any.
+import { Hono } from 'hono';
+import { z } from 'zod';
+
+import { logged } from '../audit.ts';
+import type { AuthEnv } from '../auth.ts';
+import { asUser } from '../db.ts';
+import { bad, notFound } from '../errors.ts';
+import { can } from '../people.ts';
+import { personOr404 } from './person.ts';
+import { localDate } from './week.ts';
+
+export const medicineRoutes = new Hono<AuthEnv>();
+
+const Medicine = z.object({
+  name: z.string().trim().min(1).max(200),
+  directions: z.string().trim().max(1000).optional(),
+  quantity: z.number().positive().max(10_000).optional(),
+  perDay: z.number().positive().max(100).optional(),
+  expiresOn: z.iso.date().optional(),
+}).refine((m) => m.quantity !== undefined || (m.perDay === undefined && m.expiresOn === undefined));
+
+medicineRoutes.post('/:id/medicines', async (c) => {
+  const userId = c.get('userId');
+  const parsed = Medicine.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) throw bad('Give the medicine’s name. To be reminded, also say how many there are.');
+  const m = parsed.data;
+  const result = await asUser(userId, async (db) => {
+    const person = await personOr404(db, userId, c.req.param('id'));
+    if (!can(person, 'manage_timeline')) throw notFound();
+    const at = { householdId: person.householdId, userId, personId: person.id };
+    if (m.quantity === undefined) {
+      const row = (await db.query(
+        `INSERT INTO usra.passport_facts (household_id, person_id, kind, value, origin, approved_by_user_id)
+         VALUES ($1, $2, 'medication', $3, 'self_entered', $4) RETURNING id`,
+        [person.householdId, person.id, { label: m.name, ...(m.directions ? { details: m.directions } : {}) }, userId])).rows[0];
+      await logged(db, { ...at, action: 'supply.added', type: 'passport_fact', id: row.id });
+      return { id: row.id as string, tracked: false };
+    }
+    const row = (await db.query(
+      `INSERT INTO usra.supplies (household_id, person_id, kind, name, directions_as_written, unit, quantity, use_per_day, last_filled, expires_on, created_by_user_id)
+       VALUES ($1, $2, 'medicine', $3, $4, 'doses', $5, $6, $7, $8, $9) RETURNING id`,
+      [person.householdId, person.id, m.name, m.directions || null, m.quantity, m.perDay ?? null, localDate(new Date(), 'Asia/Qatar'), m.expiresOn ?? null, userId])).rows[0];
+    await logged(db, { ...at, action: 'supply.added', type: 'supply', id: row.id });
+    return { id: row.id as string, tracked: true };
+  });
+  return c.json(result, 201);
+});
+
+/** A new pack: counted from today, the same size as the last unless the person says otherwise. Or stop tracking it. */
+medicineRoutes.patch('/:id/supplies/:supplyId', async (c) => {
+  const userId = c.get('userId');
+  const supplyId = c.req.param('supplyId');
+  const parsed = z.union([
+    z.object({ refilled: z.literal(true), quantity: z.number().positive().max(10_000).optional(), expiresOn: z.iso.date().nullable().optional() }),
+    z.object({ stop: z.literal(true) }),
+  ]).safeParse(await c.req.json().catch(() => null));
+  if (!z.uuid().safeParse(supplyId).success) throw notFound();
+  if (!parsed.success) throw bad('Check the number and the date.');
+  const change = parsed.data;
+  await asUser(userId, async (db) => {
+    const person = await personOr404(db, userId, c.req.param('id'));
+    if (!can(person, 'manage_timeline')) throw notFound();
+    const r = 'stop' in change
+      ? await db.query(`UPDATE usra.supplies SET status = 'stopped' WHERE id = $1 AND person_id = $2 AND status <> 'stopped'`, [supplyId, person.id])
+      // The old pack's expiry date says nothing about the new one, so it goes unless a new one is given.
+      : await db.query(
+        `UPDATE usra.supplies SET last_filled = $3, quantity = coalesce($4, quantity), expires_on = $5, status = 'active' WHERE id = $1 AND person_id = $2 AND status <> 'stopped'`,
+        [supplyId, person.id, localDate(new Date(), 'Asia/Qatar'), change.quantity ?? null, change.expiresOn ?? null]);
+    if (!r.rowCount) throw notFound();
+    await logged(db, { householdId: person.householdId, userId, personId: person.id, action: 'stop' in change ? 'supply.stopped' : 'supply.refilled', type: 'supply', id: supplyId });
+  });
+  return c.json({ ok: true });
+});

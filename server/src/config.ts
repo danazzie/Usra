@@ -11,4 +11,6 @@ export const config = {
   /** Uploaded files, under <household id>/... */
   storageDir: process.env.STORAGE_DIR ?? path.join(root, 'server/storage'),
   anthropicKey: process.env.ANTHROPIC_API_KEY || null,
+  /** Optional: turns a recorded voice note into text. Without it, notes are typed. */
+  openaiKey: process.env.OPENAI_API_KEY || null,
 };

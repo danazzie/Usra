@@ -66,7 +66,7 @@ function Original({ doc }: { doc: InboxDetail }) {
   return (
     <View className="bg-soft px-4 py-3.5" style={{ borderRadius: 14 }}>
       <PressableFeedback onPress={() => setOpen(!open)} accessibilityRole="button" className="min-h-9 flex-row items-center justify-between">
-        <Text className="font-semibold text-sm text-ink-2">The document</Text>
+        <Text className="font-semibold text-sm text-ink-2">{doc.channel === 'voice' ? 'What you said' : 'The document'}</Text>
         <Text className="font-semibold text-sm text-wine">{open ? 'Hide' : 'Show'}</Text>
       </PressableFeedback>
       {open && <Text selectable className="pt-1 font-normal text-[14px] leading-[20px] text-ink">{text.data ?? ''}</Text>}
@@ -75,8 +75,8 @@ function Original({ doc }: { doc: InboxDetail }) {
 }
 
 /** IN3: one thing Usra found, with the exact words it came from. Can be corrected or left out. */
-function FindingCard({ finding, edit, onChange, today, documentDate }: {
-  finding: Finding; edit: Edit; onChange: (e: Edit) => void; today: string; documentDate: string | null;
+function FindingCard({ finding, edit, onChange, today, documentDate, voice }: {
+  voice: boolean; finding: Finding; edit: Edit; onChange: (e: Edit) => void; today: string; documentDate: string | null;
 }) {
   const [editing, setEditing] = useState(false);
   const shown = { ...finding, label: edit.label, date: edit.date || null, time: edit.time || null, place: edit.place || null, details: edit.details || null };
@@ -105,11 +105,11 @@ function FindingCard({ finding, edit, onChange, today, documentDate }: {
           {shown.details && <Text className="mt-0.5 text-start font-normal text-sm leading-5 text-ink-2">{shown.details}</Text>}
           <View className="mt-1.5 flex-row flex-wrap gap-1.5">
             {recommended && <Tag tone="wait" text="Recommended, not booked" />}
-            {finding.flags.includes('low_confidence') && <Tag tone="wait" text="Hard to read" />}
+            {finding.flags.includes('low_confidence') && <Tag tone="wait" text={voice ? 'Not clear' : 'Hard to read'} />}
             {finding.flags.includes('in_the_past') && <Tag tone="soft" text="Already happened: record only" />}
           </View>
           <Text className="mt-2 text-start font-normal text-[13.5px] italic leading-[19px] text-ink-2">
-            From the document{finding.page > 1 ? `, page ${finding.page}` : ''}: “{finding.quote}”
+            {voice ? 'You said' : 'From the document'}{finding.page > 1 ? `, page ${finding.page}` : ''}: “{finding.quote}”
           </Text>
         </View>
       </View>
@@ -165,6 +165,7 @@ function OwnerPicker({ doc, onPick, busy }: { doc: InboxDetail; onPick: (id: str
 function Review({ doc }: { doc: InboxDetail }) {
   const client = useQueryClient();
   const today = useToday();
+  const voice = doc.channel === 'voice';
   const pending = doc.findings.filter((f) => f.status === 'pending');
   const [edits, setEdits] = useState<Record<string, Edit>>(() => Object.fromEntries(pending.map((f) => [f.id, editFrom(f)])));
   const kept = pending.filter((f) => edits[f.id]?.keep);
@@ -184,20 +185,20 @@ function Review({ doc }: { doc: InboxDetail }) {
 
   const footer = (
     <ActionButton
-      label={file.isPending ? 'Filing…' : kept.length === 0 ? 'File the document only' : `File ${kept.length === 1 ? 'it' : `these ${kept.length}`}`}
+      label={file.isPending ? 'Filing…' : kept.length === 0 ? `File the ${voice ? 'note' : 'document'} only` : `File ${kept.length === 1 ? 'it' : `these ${kept.length}`}`}
       onPress={() => !invalid && !file.isPending && file.mutate()}
     />
   );
   return (
     <>
       <View className="gap-3 px-5 pt-6">
-        <Text accessibilityRole="header" className="text-start font-bold text-[17px] text-ink">Did Usra read this right?</Text>
+        <Text accessibilityRole="header" className="text-start font-bold text-[17px] text-ink">{voice ? 'Did Usra get this right?' : 'Did Usra read this right?'}</Text>
         <Text className="-mt-1 text-start font-normal text-[15px] leading-[21px] text-ink-2">
           Untick anything you don’t want kept, and correct what’s wrong. Nothing is saved until you file it.
         </Text>
-        {pending.length === 0 && <Text className="text-start font-normal text-[15px] text-ink-2">Usra found nothing to add. You can still file the document.</Text>}
+        {pending.length === 0 && <Text className="text-start font-normal text-[15px] text-ink-2">Usra found nothing to add. You can still file the {voice ? 'note' : 'document'}.</Text>}
         {pending.map((f) => (
-          <FindingCard key={f.id} finding={f} edit={edits[f.id]} onChange={(e) => setEdits({ ...edits, [f.id]: e })} today={today} documentDate={doc.documentDate} />
+          <FindingCard key={f.id} finding={f} edit={edits[f.id]} onChange={(e) => setEdits({ ...edits, [f.id]: e })} voice={voice} today={today} documentDate={doc.documentDate} />
         ))}
         {toCalendar.length > 0 && (
           <View className="flex-row items-center gap-2 pt-1">
@@ -224,14 +225,14 @@ function Filed({ doc }: { doc: InboxDetail }) {
     <View className="gap-3 px-5 pt-6">
       {recommended.map((f) => (
         <View key={f.id} className="bg-wait p-4" style={{ borderRadius: 18 }}>
-          <Text className="text-start font-semibold text-sm text-wait-ink">The document recommends</Text>
+          <Text className="text-start font-semibold text-sm text-wait-ink">{doc.channel === 'voice' ? 'Your note mentions' : 'The document recommends'}</Text>
           <Text className="text-start font-bold text-[17px] leading-[23px] text-ink">{f.label}</Text>
           {whenText(f, today, doc.documentDate) && <Text className="text-start font-normal text-[15px] text-ink">{whenText(f, today, doc.documentDate)}</Text>}
           <Text className="mt-1 text-start font-normal text-sm leading-5 text-ink-2">It’s in the calendar as a reminder. It isn’t booked yet.</Text>
         </View>
       ))}
-      <Text accessibilityRole="header" className="pt-2 text-start font-bold text-[17px] text-ink">Saved from this document</Text>
-      {kept.length === 0 && <Text className="text-start font-normal text-[15px] text-ink-2">Only the document itself was kept.</Text>}
+      <Text accessibilityRole="header" className="pt-2 text-start font-bold text-[17px] text-ink">Saved from this {doc.channel === 'voice' ? 'note' : 'document'}</Text>
+      {kept.length === 0 && <Text className="text-start font-normal text-[15px] text-ink-2">Only the {doc.channel === 'voice' ? 'note' : 'document'} itself was kept.</Text>}
       {kept.map((f, i) => {
         const when = whenText(f, today, doc.documentDate);
         const body = (
@@ -253,11 +254,12 @@ function Filed({ doc }: { doc: InboxDetail }) {
   );
 }
 
-function DocumentScreen({ doc, again }: { doc: InboxDetail; again: boolean }) {
+function DocumentScreen({ doc, again, emergency }: { doc: InboxDetail; again: boolean; emergency: string | null }) {
   const router = useRouter();
   const client = useQueryClient();
   const today = useToday();
   const { name } = usePeople();
+  const word = doc.channel === 'voice' ? 'note' : 'document';
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [moving, setMoving] = useState(false);
   const refresh = () => client.invalidateQueries({ queryKey: ['inbox'] });
@@ -271,6 +273,18 @@ function DocumentScreen({ doc, again }: { doc: InboxDetail; again: boolean }) {
   return (
     <PushedScreen>
       <Title note={`Added ${dayLabel(doc.addedOn, today) === 'Today' ? 'today' : dayLabel(doc.addedOn, today)}${doc.personId ? ` · for ${name(doc.personId)}` : ''}`}>{doc.title}</Title>
+
+      {/* US4: shown before anything else. Usra can't help in an emergency. */}
+      {emergency && (
+        <View accessibilityRole="alert" className="mx-5 mt-4 gap-3 bg-wine p-4" style={{ borderRadius: 18 }}>
+          <Text className="text-start font-bold text-[17px] leading-[23px] text-white">If someone may be in danger, call {emergency} now.</Text>
+          <Text className="text-start font-normal text-[15px] leading-[21px] text-white">Usra can’t help in an emergency. Your note is saved.</Text>
+          <PressableFeedback onPress={() => Linking.openURL(`tel:${emergency}`)} accessibilityRole="button" className="min-h-12 flex-row items-center justify-center gap-2 rounded-full bg-white">
+            <Icon name="phone" color={colors.wine} size={19} />
+            <Text className="font-bold text-base text-wine">Call {emergency}</Text>
+          </PressableFeedback>
+        </View>
+      )}
 
       {again && (
         <View accessibilityLiveRegion="polite" className="mx-5 mt-4 bg-ok px-4 py-3" style={{ borderRadius: 14 }}>
@@ -319,7 +333,7 @@ function DocumentScreen({ doc, again }: { doc: InboxDetail; again: boolean }) {
         {confirmRemove ? (
           <View accessibilityLiveRegion="polite" className="gap-3 bg-soft p-4" style={{ borderRadius: 18 }}>
             <Text className="text-start font-semibold text-[15px] leading-[21px] text-ink">
-              {doc.state === 'filed' ? 'Remove this document? What was saved from it leaves the record and the calendar, and the file is deleted.' : 'Remove this document? The file is deleted.'}
+              {doc.state === 'filed' ? `Remove this ${word}? What was saved from it leaves the record and the calendar, and the file is deleted.` : `Remove this ${word}? The file is deleted.`}
             </Text>
             <View className="flex-row gap-2.5">
               <ActionButton label={remove.isPending ? 'Removing…' : 'Remove'} onPress={() => remove.mutate()} />
@@ -329,7 +343,7 @@ function DocumentScreen({ doc, again }: { doc: InboxDetail; again: boolean }) {
           </View>
         ) : (
           <PressableFeedback onPress={() => setConfirmRemove(true)} accessibilityRole="button" className="min-h-11 justify-center self-start">
-            <Text className="font-bold text-[15px] text-wine">Remove document</Text>
+            <Text className="font-bold text-[15px] text-wine">Remove {word}</Text>
           </PressableFeedback>
         )}
       </View>
@@ -338,9 +352,9 @@ function DocumentScreen({ doc, again }: { doc: InboxDetail; again: boolean }) {
 }
 
 export default function DocumentRoute() {
-  const { id, again } = useLocalSearchParams<{ id: string; again?: string }>();
+  const { id, again, urgent } = useLocalSearchParams<{ id: string; again?: string; urgent?: string }>();
   const doc = useInboxItem(id);
   if (doc.isPending) return <PushedScreen><Loading /></PushedScreen>;
   if (doc.isError) return <ErrorState error={doc.error} onRetry={() => doc.refetch()} />;
-  return <DocumentScreen key={`${doc.data.id}-${doc.data.state}`} doc={doc.data} again={again === '1'} />;
+  return <DocumentScreen key={`${doc.data.id}-${doc.data.state}`} doc={doc.data} again={again === '1'} emergency={urgent === '999' ? urgent : null} />;
 }

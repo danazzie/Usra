@@ -18,4 +18,11 @@ Everything here is fictional: the family, clinics, pharmacy and insurer. Clinics
 9. **Vaccines and check-ups.** On Omar's page: chickenpox dose 2 is due. Every item is labelled **Demo: not yet reviewed by a clinician**, with its source. Try **Remind me** and **It's done: add the date**. On Mama's page: bowel screening. On Layla's (11 months): her egg allergy, and the vaccines coming up at 12 months.
 10. **Privacy.** Sign out and sign in as `mama@usra-demo.test`. Mama sees her own record and the shared calendar, not Sara's allergy or Omar's record.
 
+**Added since (about 5 minutes more):**
+
+11. **Tell Usra.** On Today, tap the microphone, pick **After Mama's heart visit** and **Give it to Usra**. It becomes a visit, a blood pressure result and a follow-up, each with the words it came from. File them, or untick any.
+12. **Don't forget.** On Today: a refill, an expiry date or a policy renewal. Try **Got it** and **Remind me**.
+13. **Share with a doctor.** Omar's page → **Share with a doctor**: tick a letter and make the code. Scan it with another phone: only that letter opens, with no sign-in. Back in the app, see that it was opened, then **Cancel this link**.
+14. **Who can see this.** Omar's page → **Change who sees it**, then **Activity** for everything that was opened or shared.
+
 Afterwards: **Family → Start the demo again.**

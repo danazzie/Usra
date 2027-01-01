@@ -42,9 +42,13 @@ export type Hold = { settle: (usd: number | null) => Promise<void> };
  * Sets aside the most this question could cost (every token new, the longest answer), or says which
  * limit is reached. Two characters a token is deliberately high: real text is nearer three.
  */
-export async function holdFor(userId: string, model: string, characters: number): Promise<Hold | { reached: 'daily' | 'total' }> {
+export async function holdFor(userId: string, model: string, characters: number, answerTokens = MAX_ANSWER_TOKENS) {
+  return holdUsd(userId, callCost(model, { input_tokens: 0, cache_creation_input_tokens: Math.ceil(characters / 2), output_tokens: answerTokens })!);
+}
+
+/** The same limits for anything else that costs money, such as a voice note: one budget for the whole demo. */
+export async function holdUsd(userId: string, most: number): Promise<Hold | { reached: 'daily' | 'total' }> {
   if (!limited()) return { settle: async () => {} };
-  const most = callCost(model, { input_tokens: 0, cache_creation_input_tokens: Math.ceil(characters / 2), output_tokens: MAX_ANSWER_TOKENS })!;
   const row = await tx(userId, async (db) => (await db.query<{ call_id: string | null; reached: 'daily' | 'total' | null }>(
     'SELECT call_id, reached FROM usra_spend.hold($1, $2, $3)', [most, Math.floor(limit('USRA_CHAT_DAILY', 40)), limit('USRA_CHAT_TOTAL_USD', 4)])).rows[0]);
   if (!row.call_id) return { reached: row.reached! };

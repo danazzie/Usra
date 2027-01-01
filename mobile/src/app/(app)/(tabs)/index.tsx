@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { familyIllustration } from '@/components/art';
 import { DecisionList } from '@/components/decision-list';
 import { Icon } from '@/components/icons';
+import { Reminders } from '@/components/reminders';
 import { useDecisions } from '@/data/decisions';
 import { useInbox, waiting as waitingDocs } from '@/state/inbox';
 import { clock, useCalendar, usePeople, useToday, useWeekView } from '@/state/people';
@@ -73,6 +74,8 @@ export default function TodayScreen() {
           </PressableFeedback>
         )}
 
+        <Reminders />
+
         {upcoming.length > 0 && (
           <View className="px-5 pt-8">
             <Text accessibilityRole="header" className="mb-1 text-start font-bold text-[17px] text-ink">Next today</Text>
@@ -100,6 +103,14 @@ export default function TodayScreen() {
       <View className="mx-5 mb-3 flex-row items-center gap-2 rounded-full bg-soft p-1.5 ps-5">
         <PressableFeedback onPress={() => router.navigate({ pathname: '/usra', params: { focus: String(Date.now()) } })} accessibilityRole="button" className="min-h-11 flex-1 justify-center">
           <Text className="text-start font-normal text-base text-ink-2">Ask Usra or add a document</Text>
+        </PressableFeedback>
+        <PressableFeedback
+          onPress={() => router.push('/voice')}
+          accessibilityRole="button"
+          accessibilityLabel="Add a voice note"
+          className="size-11 items-center justify-center rounded-full bg-white"
+        >
+          <Icon name="mic" color={colors.wine} />
         </PressableFeedback>
         <PressableFeedback
           onPress={() => router.push('/add')}

@@ -41,7 +41,9 @@ export type CalendarItem = {
 export type PersonRecord = {
   person: Person;
   allergies: { status: 'not_recorded' | 'none_known' | 'listed'; items: { id: string; name: string; reaction: string | null }[]; source: string | null };
-  conditions: { id: string; name: string; source: string }[];
+  conditions: { id: string; name: string; details: string | null; source: string }[];
+  /** Typed in by hand with no count. Ones with a count are supplies. */
+  medicines: { id: string; name: string; details: string | null; source: string }[];
   upcoming: CalendarItem[];
   supplies: { id: string; kind: string; name: string; directions: string | null; runsOutOn: string | null; expiresOn: string | null; paused: boolean }[];
   documents: { id: string; title: string; contentType: string; channel: string; date: string; status: string }[] | null;
@@ -162,3 +164,30 @@ export type PreventionItem = {
   reminder: { id: string; status: 'scheduled' | 'sent' | 'acknowledged' | 'cancelled'; remindAt: string } | null;
 };
 export type PreventionPage = { person: { id: string; name: string }; demo: boolean; canAct: boolean; items: PreventionItem[] };
+
+// Sharing and privacy (PR2-PR4, PR7, PR10).
+export type AccessPart = 'record' | 'documents' | 'manage' | 'arrange' | 'approve';
+export type AccessPage = {
+  person: { id: string; name: string; relation: Relation };
+  members: { userId: string; name: string; startedPlan: boolean; you: boolean; since: string | null; parts: AccessPart[] }[];
+};
+export type SharesPage = {
+  person: { id: string; name: string };
+  documents: { id: string; title: string; date: string }[];
+  shares: { id: string; recipient: string | null; createdAt: string; expiresAt: string; documents: string[]; lastOpened: string | null }[];
+};
+export type ActivityPage = {
+  person: { id: string; name: string };
+  items: { id: string; at: string; who: string; text: string; about: string | null; shared: string[] }[];
+};
+
+/** RM2, MS2, MS3, IC2: what is coming up that is easy to miss. */
+export type Reminder = {
+  kind: 'appointment' | 'refill' | 'expiry' | 'renewal'; sourceId: string; personId: string; title: string;
+  dueOn: string; time: string | null; laterOn: string | null;
+};
+
+/** IN10 */
+export type VoiceInfo = {
+  canRecord: boolean; maxSeconds: number; maxCharacters: number; notice: string | null; samples: { id: string; label: string; text: string }[];
+};

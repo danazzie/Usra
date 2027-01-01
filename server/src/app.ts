@@ -13,8 +13,13 @@ import { eventRoutes } from './routes/events.ts';
 import { inboxRoutes } from './routes/inbox.ts';
 import { checkLink, readStored } from './storage.ts';
 import { meRoutes } from './routes/me.ts';
+import { medicineRoutes } from './routes/medicines.ts';
 import { personRoutes } from './routes/person.ts';
 import { preventionRoutes } from './routes/prevention.ts';
+import { reminderRoutes } from './routes/reminders.ts';
+import { sharedPage } from './routes/shared-page.ts';
+import { sharingRoutes } from './routes/sharing.ts';
+import { voiceRoutes } from './routes/voice.ts';
 import { weekRoutes } from './routes/week.ts';
 
 export const app = new Hono<AuthEnv>();
@@ -23,6 +28,7 @@ app.use('*', cors());
 app.get('/health', (c) => c.json({ ok: true }));
 app.route('/auth', authRoutes);
 app.route('/cron', cronRoutes);
+app.route('/s', sharedPage);       // a doctor's link: no sign-in, the secret is in the address
 
 // A short signed link from GET /inbox/:id, so an image or PDF viewer can show the file.
 app.get('/files/:id', async (c) => {
@@ -51,6 +57,10 @@ api.route('/inbox', inboxRoutes);
 api.route('/chat', chatRoutes);
 api.route('/tasks', taskRoutes);
 api.route('/demo', demoRoutes);
+api.route('/people', sharingRoutes);
+api.route('/people', medicineRoutes);
+api.route('/reminders', reminderRoutes);
+api.route('/voice', voiceRoutes);
 api.route('/sign-out', signOutRoute);
 app.route('/', api);
 

@@ -452,7 +452,7 @@ In the user stories, "Competition" is the demo app with made-up data, built befo
 
 ## 12. What this repository builds today
 
-Sections 1–11 describe where Usra is going. This section describes what runs in this repository now (28 December 2026), and maps it to the course's required modules.
+Sections 1–11 describe where Usra is going. This section describes what runs in this repository now (1 January 2027), and maps it to the course's required modules.
 
 | Module | Where | In one line |
 |---|---|---|
@@ -461,7 +461,7 @@ Sections 1–11 describe where Usra is going. This section describes what runs i
 | Own Skill | [`skills/usra-family-health/SKILL.md`](../skills/usra-family-health/SKILL.md) | How an assistant should use those tools, safely |
 | RAG | [`server/src/rag/`](../server/src/rag/) | Section-aware chunks, local multilingual embeddings, pgvector, hybrid search under row-level security |
 | Parsing | [`server/src/rag/parse.ts`](../server/src/rag/parse.ts) | PDF (unpdf), Word (mammoth), HTML, plain text |
-| Multimodality | [`server/src/agents/reader.ts`](../server/src/agents/reader.ts) | Claude reads photos and scans; its reading becomes searchable text |
+| Multimodality | [`server/src/agents/reader.ts`](../server/src/agents/reader.ts) | Claude reads photos and scans; its reading becomes searchable text. Spoken notes become text (OpenAI) and then go through the same reading and review |
 | Tracing | LangSmith project `usra-mvp` | Every Claude call, every search (as a retriever step) and every booking graph run |
 | Evals | [`EVALS.md`](../EVALS.md) | 89 golden cases in three sets, automated metrics and LLM-judge metrics, A/B experiments |
 
