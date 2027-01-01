@@ -10,7 +10,7 @@ import { Title } from '@/components/screen';
 import { InlineError, Loading } from '@/components/states';
 import { Tag } from '@/components/status';
 import { useInbox } from '@/state/inbox';
-import { dayLabel, usePeople, useToday } from '@/state/people';
+import { dayLabel, dayParts, usePeople, useToday } from '@/state/people';
 import { colors } from '@/theme/colors';
 
 /** What the row says under the title, in the person's words. */
@@ -20,7 +20,7 @@ function stateLine(d: InboxSummary, name: string | null) {
     case 'problem': return d.note ?? 'Usra couldn’t read this one.';
     case 'owner': return 'Who is this for?';
     case 'review': return `${name ? `${name} · ` : ''}Check what Usra found`;
-    default: return `${name ?? 'Filed'}${d.documentDate ? ` · ${d.documentDate}` : ''}`;
+    default: return `${name ?? 'Filed'}${d.documentDate ? ` · ${dayParts(d.documentDate).date} ${dayParts(d.documentDate).monthShort} ${d.documentDate.slice(0, 4)}` : ''}`;
   }
 }
 

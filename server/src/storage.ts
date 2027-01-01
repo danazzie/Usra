@@ -42,8 +42,11 @@ export const extensionFor: Record<string, string> = {
 };
 
 // Short links to show a file in the app (an <Image> or a PDF viewer cannot send
-// the sign-in header). Signed with a key that only lives while the server runs.
-const linkKey = randomBytes(32);
+// the sign-in header). On the Mac the key only lives while the server runs. In the cloud several
+// copies of the server share the work, so they must agree on one: it is derived from a secret they all have.
+const linkKey = process.env.DATABASE_URL
+  ? createHmac('sha256', process.env.DATABASE_URL).update('usra file links').digest()
+  : randomBytes(32);
 const LINK_SECONDS = 10 * 60;
 const sign = (id: string, userId: string, expires: number) =>
   createHmac('sha256', linkKey).update(`${id}.${userId}.${expires}`).digest('base64url');

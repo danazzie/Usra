@@ -3,7 +3,7 @@ import * as Linking from 'expo-linking';
 import { useRouter, type Href } from 'expo-router';
 import { PressableFeedback } from 'heroui-native';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Keyboard, Text, TextInput, View, type TextInputInstance } from 'react-native';
+import { ActivityIndicator, Keyboard, ScrollView, Text, TextInput, View, type TextInputInstance } from 'react-native';
 
 import { api } from '@/api/client';
 import type { ChatMessage, ChatSource, ChatThread } from '@/api/types';
@@ -14,7 +14,17 @@ import { usePeople } from '@/state/people';
 import { colors } from '@/theme/colors';
 import { inputAlign } from '@/theme/direction';
 
-const suggestions = ['When is Omar’s next appointment?', 'What did Mama’s lab report say?', 'Which vaccinations has Omar had?'];
+/** Examples to tap. `about`: shown only when that person is in the family the signed-in person sees. */
+const suggestions: { text: string; about: string }[] = [
+  { text: 'What did Mama’s lab report say?', about: 'Mama' },
+  { text: 'When are Layla’s next vaccines?', about: 'Layla' },
+  { text: 'What does Omar’s school need for his asthma?', about: 'Omar' },
+  { text: 'Does our insurance cover dental cleaning?', about: 'Sara' },
+  { text: 'What is my contact lens prescription?', about: 'Sara' },
+  { text: 'Can Mama take ibuprofen with her tablets?', about: 'Mama' },
+  { text: 'When is Omar’s next appointment?', about: 'Omar' },
+  { text: 'Mama has chest pain', about: 'Mama' },
+];
 
 /** Where a source or an offered screen leads. */
 function hrefFor(target: ChatSource | { type: 'week' | 'add' }): { href: Href; label: string } {
@@ -88,6 +98,7 @@ function Answer({ message }: { message: ChatMessage }) {
 export function AskUsra({ focusKey }: { focusKey?: string }) {
   const router = useRouter();
   const client = useQueryClient();
+  const { list } = usePeople();
   const input = useRef<TextInputInstance>(null);
   const [text, setText] = useState('');
   const [pending, setPending] = useState<string | null>(null);
@@ -114,6 +125,11 @@ export function AskUsra({ focusKey }: { focusKey?: string }) {
     setFresh(false);
   };
 
+  const examples = suggestions.filter((s) => list.some((p) => p.name === s.about)).map(({ text: example }) => (
+    <PressableFeedback key={example} onPress={() => ask(example)} isDisabled={send.isPending} accessibilityRole="button" className="min-h-11 justify-center rounded-full border border-ring bg-white px-4">
+      <Text className="font-semibold text-sm text-ink">{example}</Text>
+    </PressableFeedback>
+  ));
   // The latest exchanges, oldest first, as a short conversation.
   const messages = fresh ? [] : (thread.data?.messages ?? []).slice(-8);
   return (
@@ -143,15 +159,14 @@ export function AskUsra({ focusKey }: { focusKey?: string }) {
         </PressableFeedback>
       </View>
 
-      {messages.length === 0 && !pending && (
-        <View className="flex-row flex-wrap gap-2">
-          {suggestions.map((s) => (
-            <PressableFeedback key={s} onPress={() => ask(s)} accessibilityRole="button" className="min-h-11 justify-center rounded-full border border-ring bg-white px-4">
-              <Text className="font-semibold text-sm text-ink">{s}</Text>
-            </PressableFeedback>
-          ))}
-        </View>
-      )}
+      {/* Always there: on the shared demo the chat is rarely empty. One row once a conversation is showing. */}
+      {examples.length > 0 && (messages.length === 0 && !pending
+        ? <View className="flex-row flex-wrap gap-2">{examples}</View>
+        : (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" className="-mx-5" contentContainerStyle={{ gap: 8, paddingHorizontal: 20 }}>
+            {examples}
+          </ScrollView>
+        ))}
 
       <View accessibilityLiveRegion="polite" className="gap-3">
         {messages.map((m) => (m.role === 'user'

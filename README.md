@@ -64,13 +64,13 @@ On Vercel:
 - The server connects as the Neon owner and switches to `usra_app` or `usra_worker` in every transaction (`SET LOCAL ROLE`), so row-level security works as it does on the Mac.
 - Uploaded files are stored in the database (`usra_files.stored_files`), because functions keep no files.
 - An upload's reply waits for the reading to finish.
-- Sign-in codes appear in the project's Vercel logs (**Logs**), as they do in the server window on the Mac. With `USRA_DEMO_CODES=1` (set on the live demo), the two fictional demo accounts, `sara@usra-demo.test` and `mama@usra-demo.test`, get their code on screen instead; every other address still only gets it by email or in the logs.
+- Sign-in codes appear in the project's Vercel logs (**Logs**), as they do in the server window on the Mac. With `USRA_DEMO_CODES=1` (set on the live demo), the two fictional demo accounts, `sara@usra-demo.test` and `mama@usra-demo.test`, get their code on screen instead; every other address still only gets it by email or in the logs. Those two have no limit on codes and any number of visitors can sign in at once; every other address keeps its limit of 5 codes an hour.
 - **The demo family starts over every night**, just after midnight in Qatar, so its appointments, deliveries, free clinic times and run-out dates never drift into the past. Vercel Cron calls `/api/cron/demo-refresh`, which empties the one fictional household and seeds it again with today's dates, in a single transaction ([`server/src/demo-refresh.ts`](server/src/demo-refresh.ts)).
   - Whatever visitors added or changed in the demo family is gone the next day, uploads included. They stay signed in, and the activity log is kept.
   - No other household's rows are changed. New clinic times are added to the shared fictional directory, and times booked as the demo family become free again.
   - The address needs `CRON_SECRET`, which only Vercel sends, and does its work at most once a day. Being signed in to the demo is not enough, and without the setting the address is off.
   - To refresh at once, for example before showing it: run the job from **Settings → Cron Jobs**, or `DATABASE_URL='…' npm --prefix server run demo:refresh` with Neon's connection string, which has no once-a-day limit.
-  - To change what the family looks like, edit `db/seed/`: the next refresh after the deploy picks it up. A new table that belongs to a household also needs a line in [`db/seed/demo_clear.sql`](db/seed/demo_clear.sql).
+  - To change what the family looks like, edit `db/seed/`, or [`server/src/demo-documents.ts`](server/src/demo-documents.ts) for its letters and reports: the next refresh after the deploy picks it up. A new table that belongs to a household also needs a line in [`db/seed/demo_clear.sql`](db/seed/demo_clear.sql).
 - Previews use the same database unless Neon's preview branches are switched on.
 
 ## Status

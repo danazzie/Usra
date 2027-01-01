@@ -60,6 +60,12 @@ seed_more() {
   echo "added Layla and more demo entries"
 }
 
+seed_documents() {
+  # Letters and reports, filed and waiting (server/src/demo-documents.ts). Not in the eval copy either.
+  if [[ "$DB" == usra_eval ]]; then return; fi
+  (cd "$ROOT/server" && USRA_DB="$DB" LANGSMITH_TRACING=false npx tsx src/demo-documents-cli.ts)
+}
+
 case "${1:-}" in
   setup)
     if [[ ! -f "$DATA/PG_VERSION" ]]; then
@@ -71,7 +77,7 @@ case "${1:-}" in
     if ! psql -XAtq -d "$DB" -c "select 1 from public.schema_migrations where name='seed'" | grep -q 1; then
       seed; psql -XAtq -d "$DB" -c "insert into public.schema_migrations (name) values ('seed')"
     fi
-    seed_more ;;
+    seed_more; seed_documents ;;
   start) start ;;
   stop) pg_ctl -D "$DATA" -m fast stop ;;
   status) pg_ctl -D "$DATA" status ;;
@@ -79,7 +85,8 @@ case "${1:-}" in
     # --force ends open connections (the running server reconnects on its next request).
     start; dropdb --if-exists --force "$DB"; createdb "$DB"; migrate; roles; seed
     psql -XAtq -d "$DB" -c "insert into public.schema_migrations (name) values ('seed')"
-    if [[ "$DB" == usra ]]; then rm -rf "$ROOT/server/storage"; fi ;;
+    if [[ "$DB" == usra ]]; then rm -rf "$ROOT/server/storage"; fi
+    seed_documents ;;
   psql) start; exec psql -X -d "$DB" ;;
   *) sed -n '2,7p' "$0"; exit 1 ;;
 esac
