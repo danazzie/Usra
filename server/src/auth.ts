@@ -26,7 +26,9 @@ authRoutes.post('/start', async (c) => {
   if (!parsed.success) throw new HTTPException(400, { message: 'Enter a valid email address.' });
   const { email } = parsed.data;
   const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
-  await tx(null, (db) => db.query('SELECT usra.auth_start_email_login($1, $2)', [email, sha256(code)]));
+  // Visitors share the demo accounts, so those have no limit of 5 codes an hour (db/migrations/0012).
+  const start = showsDemoCode(email) ? 'auth_start_demo_login' : 'auth_start_email_login';
+  await tx(null, (db) => db.query(`SELECT usra.${start}($1, $2)`, [email, sha256(code)]));
   // TODO(cloud): send by email instead. Never log codes outside local development.
   console.log(`\n  Sign-in code for ${email}: ${code}\n`);
   return c.json(showsDemoCode(email) ? { sent: true, demoCode: code } : { sent: true });
@@ -37,9 +39,10 @@ authRoutes.post('/finish', async (c) => {
   const parsed = z.object({ email: emailSchema, code: z.string().regex(/^\d{6}$/) }).safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) throw new HTTPException(400, { message: 'Enter the 6-digit code.' });
   const token = randomBytes(32).toString('base64url');
+  const finish = showsDemoCode(parsed.data.email) ? 'auth_finish_demo_login' : 'auth_finish_email_login';
   const row = await tx(null, async (db) => {
     const r = await db.query<{ user_id: string; is_new: boolean }>(
-      'SELECT user_id, is_new FROM usra.auth_finish_email_login($1, $2, $3)',
+      `SELECT user_id, is_new FROM usra.${finish}($1, $2, $3)`,
       [parsed.data.email, sha256(parsed.data.code), sha256(token)],
     );
     return r.rows[0];

@@ -49,6 +49,10 @@ async function family() {
     clinics: await rows(`SELECT id, network_checked::text FROM usra.counterparties ORDER BY id`),
     // Which ones are taken is left as it is: the directory is shared, and other families book there too.
     times: await rows(`SELECT counterparty_id, starts_at, ends_at FROM usra.counterparty_slots WHERE starts_at >= current_date + 1 ORDER BY 1, 2`),
+    documents: await q(`SELECT i.id, i.person_id, i.title, i.status, i.document_date::text, i.created_at::date::text AS added, encode(i.content_sha256, 'hex') AS hash,
+        (SELECT count(*) FROM usra.extracted_items e WHERE e.inbox_item_id = i.id)::int AS found, (SELECT count(*) FROM usra.document_chunks k WHERE k.inbox_item_id = i.id)::int AS chunks,
+        (SELECT sha256(s.data) = i.content_sha256 FROM usra_files.stored_files s WHERE s.object_key = i.object_key) AS stored
+      FROM usra.inbox_items i WHERE i.household_id = $1 ORDER BY i.id`),
     leftovers: await q(`SELECT (SELECT count(*) FROM usra.inbox_items WHERE household_id = $1)::int AS inbox, (SELECT count(*) FROM usra.chat_threads WHERE household_id = $1)::int AS chats,
       (SELECT count(*) FROM usra.reminders WHERE household_id = $1)::int AS reminders, (SELECT count(*) FROM usra_files.stored_files WHERE object_key LIKE $1 || '/%')::int AS files`),
   };

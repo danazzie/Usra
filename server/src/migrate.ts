@@ -7,6 +7,7 @@ import path from 'node:path';
 import pg from 'pg';
 
 import { config } from './config.ts';
+import { addDemoDocuments } from './demo-documents.ts';
 import { withoutPsql } from './seed-files.ts';
 
 // The direct address where there is one (Neon's pooler can lose session settings between queries).
@@ -60,6 +61,18 @@ try {
   await apply('seed', sql);
   // Added later: also reaches databases that were seeded before it existed.
   await apply('seed_more', withoutPsql(readFileSync(path.join(dir, 'seed', 'demo_more.sql'), 'utf8')));
+  if (!(await one(`SELECT 1 AS ok FROM public.schema_migrations WHERE name = 'seed_documents'`))) {
+    await client.query('BEGIN');
+    try {
+      await addDemoDocuments(client);
+      await client.query(`INSERT INTO public.schema_migrations (name) VALUES ('seed_documents')`);
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw new Error(`seed_documents: ${(error as Error).message}`);
+    }
+    console.log('applied seed_documents');
+  }
 } finally {
   await client.end();
 }
