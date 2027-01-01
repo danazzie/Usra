@@ -28,6 +28,9 @@ export default function SignInScreen() {
     onSuccess: ({ token }) => signIn(token),
   });
 
+  const [tried, setTried] = useState(false);
+  const submitCode = () => { setTried(true); if (code.length === 6 && !check.isPending) check.mutate(); };
+
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} className="flex-1 bg-white">
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingTop: top + 48, paddingBottom: bottom + 24, paddingHorizontal: 20 }}>
@@ -49,7 +52,7 @@ export default function SignInScreen() {
               placeholder="you@example.com"
             />
             <InlineError error={send.error} />
-            <View className="mt-6 flex-row"><ActionButton label={send.isPending ? 'Sending…' : 'Send code'} onPress={() => !send.isPending && send.mutate()} /></View>
+            <View className="mt-6 flex-row"><ActionButton label={send.isPending ? 'Sending…' : 'Send code'} busy={send.isPending} onPress={() => send.mutate()} /></View>
             <Text className="mt-6 text-start font-normal text-[13.5px] leading-5 text-ink-3">Demo family: sara@usra-demo.test or mama@usra-demo.test. On the web demo the code shows on the next screen; on the Mac it appears in the server’s window.</Text>
           </>
         ) : (
@@ -74,13 +77,14 @@ export default function SignInScreen() {
               textContentType="oneTimeCode"
               autoComplete="one-time-code"
               autoFocus
-              onSubmitEditing={() => check.mutate()}
+              onSubmitEditing={submitCode}
+              error={tried && code.length < 6 ? 'Write all 6 digits.' : null}
               style={{ letterSpacing: 6, fontSize: 22 }}
             />
             <InlineError error={check.error} />
             <View className="mt-6 flex-row gap-2.5">
               <ActionButton quiet label="Change email" onPress={() => setSentTo(null)} />
-              <ActionButton label={check.isPending ? 'Checking…' : 'Sign in'} onPress={() => code.length === 6 && !check.isPending && check.mutate()} />
+              <ActionButton label={check.isPending ? 'Checking…' : 'Sign in'} busy={check.isPending} onPress={submitCode} />
             </View>
           </>
         )}

@@ -19,12 +19,13 @@ import { useDecisions } from '@/data/decisions';
 import { needsAttention, usePrevention } from '@/data/prevention';
 import { clock, dayLabel, usePeople, useToday } from '@/state/people';
 import { colors } from '@/theme/colors';
+import { section } from '@/theme/web';
 
 function Section({ title, children, action }: { title: string; children: ReactNode; action?: ReactNode }) {
   return (
     <View className="px-5 pt-8">
       <View className="mb-1 flex-row items-center justify-between">
-        <Text accessibilityRole="header" className="text-start font-bold text-[17px] text-ink">{title}</Text>
+        <Text accessibilityRole="header" {...section} className="text-start font-bold text-[17px] text-ink">{title}</Text>
         {action}
       </View>
       {children}
@@ -93,7 +94,7 @@ function PersonRecordScreen({ record }: { record: PersonRecord }) {
 
       {decisions.length > 0 && (
         <View className="pt-8">
-          <Text accessibilityRole="header" className="px-5 text-start font-bold text-[17px] text-ink">Needs your OK</Text>
+          <Text accessibilityRole="header" {...section} className="px-5 text-start font-bold text-[17px] text-ink">Needs your OK</Text>
           <View className="-mt-2"><DecisionList showChannel decisions={decisions} onReview={(href) => router.push(href)} /></View>
         </View>
       )}

@@ -9,6 +9,7 @@ import { ActionButton } from '@/components/screen';
 import { InlineError } from '@/components/states';
 import { colors } from '@/theme/colors';
 import { inputAlign } from '@/theme/direction';
+import { section } from '@/theme/web';
 
 /** HR2, HR3: first on every record. "None known" and "not recorded yet" never look the same. */
 export function AllergiesCard({ record }: { record: PersonRecord }) {
@@ -16,6 +17,7 @@ export function AllergiesCard({ record }: { record: PersonRecord }) {
   const client = useQueryClient();
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState('');
+  const [tried, setTried] = useState(false);
   const save = useMutation({
     mutationFn: (body: { none: true } | { items: { name: string }[] }) => api(`/people/${person.id}/allergies`, { method: 'PUT', body }),
     onSuccess: () => { setEditing(false); Keyboard.dismiss(); return client.invalidateQueries({ queryKey: ['person', person.id] }); },
@@ -26,12 +28,13 @@ export function AllergiesCard({ record }: { record: PersonRecord }) {
 
   const submit = () => {
     const items = text.split(/[,;\n]/).map((t) => t.trim()).filter(Boolean).map((name) => ({ name }));
+    setTried(items.length === 0);
     if (items.length) save.mutate({ items });
   };
 
   return (
     <View className={`p-[18px] ${tone.box}`} style={{ borderRadius: 22 }}>
-      <Text accessibilityRole="header" className={`text-start font-semibold text-sm ${tone.label}`}>Allergies</Text>
+      <Text accessibilityRole="header" {...section} className={`text-start font-semibold text-sm ${tone.label}`}>Allergies</Text>
       {editing ? (
         <View className="mt-2 gap-2.5">
           <TextInput
@@ -47,10 +50,10 @@ export function AllergiesCard({ record }: { record: PersonRecord }) {
             autoFocus
             className="min-h-12 rounded-full bg-white px-5 font-normal text-base text-ink"
           />
-          <InlineError error={save.error} />
+          <InlineError error={tried ? 'Write at least one allergy, or choose None known.' : save.error} />
           <View className="flex-row gap-2.5">
-            <ActionButton label={save.isPending ? 'Saving…' : 'Save'} onPress={submit} />
             <ActionButton quiet label="None known" onPress={() => save.mutate({ none: true })} />
+            <ActionButton label={save.isPending ? 'Saving…' : 'Save'} onPress={submit} />
           </View>
           <PressableFeedback onPress={() => setEditing(false)} accessibilityRole="button" className="min-h-11 items-center justify-center">
             <Text className={`font-bold text-[15px] ${tone.label}`}>Cancel</Text>

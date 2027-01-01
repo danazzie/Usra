@@ -14,10 +14,12 @@ import { AskUsra } from '@/components/ask-usra';
 import { DecisionList } from '@/components/decision-list';
 import { Icon, UsraMark } from '@/components/icons';
 import { Title } from '@/components/screen';
+import { InlineError } from '@/components/states';
 import { StatusLine } from '@/components/status';
 import { useDecisions, useTasks } from '@/data/decisions';
 import type { ArtId, PersonId } from '@/data/demo';
 import { colors, personColors } from '@/theme/colors';
+import { section } from '@/theme/web';
 
 type Task = { title: string; note: string; who: PersonId; art: ArtId; href?: Href; status?: ReactNode; personId?: string | null };
 
@@ -53,7 +55,7 @@ function Section({ title, tasks }: { title: string; tasks: Task[] }) {
   if (tasks.length === 0) return null;
   return (
     <View className="px-5 pt-6">
-      <Text accessibilityRole="header" className="mb-2 text-start font-bold text-[17px] text-ink">{title}</Text>
+      <Text accessibilityRole="header" {...section} className="mb-2 text-start font-bold text-[17px] text-ink">{title}</Text>
       {tasks.map((task, index) => <TaskRow key={`${task.title}-${index}`} task={task} last={index === tasks.length - 1} />)}
     </View>
   );
@@ -128,12 +130,13 @@ export default function UsraScreen() {
       <AskUsra focusKey={focus} />
 
       <View className="flex-row items-baseline justify-between px-5 pt-9">
-        <Text accessibilityRole="header" className="text-start font-display text-[22px] leading-7 text-ink">Usra is handling</Text>
-        <Text className="font-semibold text-sm text-ink-2">{activeCount} active</Text>
+        <Text accessibilityRole="header" {...section} className="text-start font-display text-[22px] leading-7 text-ink">Usra is handling</Text>
+        {tasks.data && handling.data && <Text className="font-semibold text-sm text-ink-2">{activeCount} active</Text>}
       </View>
+      {((tasks.isError && !tasks.data) || (handling.isError && !handling.data)) && <View className="px-5"><InlineError error="Usra couldn’t load all of this. Something may be waiting for you. It will try again by itself." /></View>}
       {decisions.length > 0 && (
         <View className="pt-4">
-          <Text accessibilityRole="header" className="px-5 text-start font-bold text-[17px] text-ink">Needs your OK</Text>
+          <Text accessibilityRole="header" {...section} className="px-5 text-start font-bold text-[17px] text-ink">Needs your OK</Text>
           <View className="-mt-2"><DecisionList showChannel decisions={decisions} onReview={(href) => router.push(href)} /></View>
         </View>
       )}

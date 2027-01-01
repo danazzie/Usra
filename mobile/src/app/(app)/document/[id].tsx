@@ -10,6 +10,7 @@ import { api, API_URL } from '@/api/client';
 import type { Finding, InboxDetail } from '@/api/types';
 import { Avatar } from '@/components/avatar';
 import { Icon } from '@/components/icons';
+import { DateField, TimeField } from '@/components/date-field';
 import { ActionButton, PushedScreen, Title } from '@/components/screen';
 import { ErrorState, InlineError, Loading } from '@/components/states';
 import { Tag } from '@/components/status';
@@ -17,6 +18,7 @@ import { TextField } from '@/components/text-field';
 import { useInboxItem } from '@/state/inbox';
 import { addDays, clock, dayLabel, usePeople, useToday } from '@/state/people';
 import { colors } from '@/theme/colors';
+import { section } from '@/theme/web';
 
 const kindWords: Record<string, string> = {
   appointment: 'Appointment', visit: 'Visit', check_up: 'Check-up', referral: 'Referral', renewal: 'Renewal', order: 'Order',
@@ -32,6 +34,7 @@ const editFrom = (f: Finding): Edit => ({
   label: f.label, date: f.date ?? '', time: f.time ?? '', place: f.place ?? '', details: f.details ?? '',
 });
 const validDate = (s: string) => s === '' || (/^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s)));
+const white = { backgroundColor: colors.white };
 const validTime = (s: string) => s === '' || /^([01]\d|2[0-3]):[0-5]\d$/.test(s);
 
 function whenText(f: { date: string | null; time: string | null; due_within_days?: number | null; flags?: string[] }, today: string, documentDate: string | null) {
@@ -80,7 +83,7 @@ function Original({ doc }: { doc: InboxDetail }) {
 }
 
 /** IN3: one thing Usra found, with the exact words it came from. Can be corrected or left out. */
-function FindingCard({ finding, edit, onChange, today, documentDate, voice }: {
+function FindingCard({ finding, edit, onChange, today, documentDate, voice, tried }: { tried: boolean;
   voice: boolean; finding: Finding; edit: Edit; onChange: (e: Edit) => void; today: string; documentDate: string | null;
 }) {
   const [editing, setEditing] = useState(false);
@@ -93,7 +96,7 @@ function FindingCard({ finding, edit, onChange, today, documentDate, voice }: {
         <PressableFeedback
           onPress={() => onChange({ ...edit, keep: !edit.keep })}
           accessibilityRole="checkbox"
-          accessibilityState={{ checked: edit.keep }}
+          aria-checked={edit.keep}
           accessibilityLabel={`Keep ${edit.label}`}
           className="pt-0.5"
           hitSlop={8}
@@ -120,15 +123,11 @@ function FindingCard({ finding, edit, onChange, today, documentDate, voice }: {
       </View>
       {editing ? (
         <View className="mt-3 gap-2.5">
-          <TextField label="What" value={edit.label} onChangeText={(label) => onChange({ ...edit, label })} maxLength={200} />
-          <View className="flex-row gap-2.5">
-            <View className="flex-1"><TextField label="Date (YYYY-MM-DD)" value={edit.date} onChangeText={(date) => onChange({ ...edit, date })} maxLength={10} autoCapitalize="none" /></View>
-            <View className="w-28"><TextField label="Time" value={edit.time} onChangeText={(time) => onChange({ ...edit, time })} placeholder="15:30" maxLength={5} /></View>
-          </View>
-          {!validDate(edit.date) && <InlineError error="Write the date like 2027-01-06." />}
-          {!validTime(edit.time) && <InlineError error="Write the time like 15:30." />}
-          <TextField label="Where" value={edit.place} onChangeText={(place) => onChange({ ...edit, place })} maxLength={300} />
-          <TextField label="Notes" value={edit.details} onChangeText={(details) => onChange({ ...edit, details })} maxLength={2000} multiline />
+          <TextField label="What" value={edit.label} onChangeText={(label) => onChange({ ...edit, label })} maxLength={200} style={white} error={edit.label.trim() ? null : 'Say what it is.'} />
+          <DateField optional white label="Date" value={edit.date} onChange={(date) => onChange({ ...edit, date })} />
+          <TimeField white tried={tried} label="Time" value={edit.time} onChange={(time) => onChange({ ...edit, time })} />
+          <TextField label="Where" value={edit.place} onChangeText={(place) => onChange({ ...edit, place })} maxLength={300} style={white} />
+          <TextField label="Notes" value={edit.details} onChangeText={(details) => onChange({ ...edit, details })} maxLength={2000} multiline style={white} />
           <PressableFeedback onPress={() => setEditing(false)} accessibilityRole="button" className="min-h-11 justify-center self-start">
             <Text className="font-bold text-[15px] text-wine">Done</Text>
           </PressableFeedback>
@@ -154,7 +153,7 @@ function OwnerPicker({ doc, onPick, busy }: { doc: InboxDetail; onPick: (id: str
             onPress={() => !selected && onPick(o.id)}
             isDisabled={busy}
             accessibilityRole="radio"
-            accessibilityState={{ checked: selected }}
+            aria-checked={selected}
             accessibilityLabel={`${o.name}, ${o.label}`}
             className={`min-h-11 flex-row items-center gap-2 rounded-full pe-4 ps-1.5 ${selected ? 'bg-wine' : 'bg-soft'}`}
           >
@@ -188,23 +187,26 @@ function Review({ doc }: { doc: InboxDetail }) {
     onSuccess: () => client.invalidateQueries(),
   });
 
+  const [tried, setTried] = useState(false);
   const footer = (
     <ActionButton
+      busy={file.isPending}
       label={file.isPending ? 'Filing…' : kept.length === 0 ? `File the ${voice ? 'note' : 'document'} only` : `File ${kept.length === 1 ? 'it' : `these ${kept.length}`}`}
-      onPress={() => !invalid && !file.isPending && file.mutate()}
+      onPress={() => { setTried(true); if (!invalid) file.mutate(); }}
     />
   );
   return (
     <>
       <View className="gap-3 px-5 pt-6">
-        <Text accessibilityRole="header" className="text-start font-bold text-[17px] text-ink">{voice ? 'Did Usra get this right?' : 'Did Usra read this right?'}</Text>
+        <Text accessibilityRole="header" {...section} className="text-start font-bold text-[17px] text-ink">{voice ? 'Did Usra get this right?' : 'Did Usra read this right?'}</Text>
         <Text className="-mt-1 text-start font-normal text-[15px] leading-[21px] text-ink-2">
           Untick anything you don’t want kept, and correct what’s wrong. Nothing is saved until you file it.
         </Text>
         {pending.length === 0 && <Text className="text-start font-normal text-[15px] text-ink-2">Usra found nothing to add. You can still file the {voice ? 'note' : 'document'}.</Text>}
         {pending.map((f) => (
-          <FindingCard key={f.id} finding={f} edit={edits[f.id]} onChange={(e) => setEdits({ ...edits, [f.id]: e })} voice={voice} today={today} documentDate={doc.documentDate} />
+          <FindingCard key={f.id} tried={tried} finding={f} edit={edits[f.id]} onChange={(e) => setEdits({ ...edits, [f.id]: e })} voice={voice} today={today} documentDate={doc.documentDate} />
         ))}
+        {tried && invalid && <InlineError error="Something above needs fixing. Each one needs a name, and a time needs am or pm, like 3:30 pm." />}
         {toCalendar.length > 0 && (
           <View className="flex-row items-center gap-2 pt-1">
             <Icon name="today" color={colors.ink2} size={18} />
@@ -213,7 +215,6 @@ function Review({ doc }: { doc: InboxDetail }) {
             </Text>
           </View>
         )}
-        {invalid && <InlineError error="Check the dates and times you corrected." />}
         <InlineError error={file.error} />
       </View>
       <View className="px-5 pt-6">{footer}</View>
@@ -236,7 +237,7 @@ function Filed({ doc }: { doc: InboxDetail }) {
           <Text className="mt-1 text-start font-normal text-sm leading-5 text-ink-2">It’s in the calendar as a reminder. It isn’t booked yet.</Text>
         </View>
       ))}
-      <Text accessibilityRole="header" className="pt-2 text-start font-bold text-[17px] text-ink">Saved from this {doc.channel === 'voice' ? 'note' : 'document'}</Text>
+      <Text accessibilityRole="header" {...section} className="pt-2 text-start font-bold text-[17px] text-ink">Saved from this {doc.channel === 'voice' ? 'note' : 'document'}</Text>
       {kept.length === 0 && <Text className="text-start font-normal text-[15px] text-ink-2">Only the {doc.channel === 'voice' ? 'note' : 'document'} itself was kept.</Text>}
       {kept.map((f, i) => {
         const when = whenText(f, today, doc.documentDate);
@@ -320,7 +321,7 @@ function DocumentScreen({ doc, again, emergency }: { doc: InboxDetail; again: bo
 
       {(doc.state === 'owner' || moving) && (
         <View className="gap-2.5 px-5 pt-6">
-          <Text accessibilityRole="header" className="text-start font-bold text-[17px] text-ink">Who is this for?</Text>
+          <Text accessibilityRole="header" {...section} className="text-start font-bold text-[17px] text-ink">Who is this for?</Text>
           <OwnerPicker doc={doc} onPick={(id) => setOwner.mutate(id)} busy={setOwner.isPending} />
           <InlineError error={setOwner.error} />
         </View>
@@ -341,8 +342,8 @@ function DocumentScreen({ doc, again, emergency }: { doc: InboxDetail; again: bo
               {doc.state === 'filed' ? `Remove this ${word}? What was saved from it leaves the record and the calendar, and the file is deleted.` : `Remove this ${word}? The file is deleted.`}
             </Text>
             <View className="flex-row gap-2.5">
-              <ActionButton label={remove.isPending ? 'Removing…' : 'Remove'} onPress={() => remove.mutate()} />
               <ActionButton quiet label="Keep it" onPress={() => setConfirmRemove(false)} />
+              <ActionButton label={remove.isPending ? 'Removing…' : 'Remove'} onPress={() => remove.mutate()} />
             </View>
             <InlineError error={remove.error} />
           </View>

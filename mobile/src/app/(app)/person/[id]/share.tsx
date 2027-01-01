@@ -14,6 +14,7 @@ import { ErrorState, InlineError, Loading } from '@/components/states';
 import { TextField } from '@/components/text-field';
 import { clock, dayLabel, isoDay, usePeople, useToday } from '@/state/people';
 import { colors } from '@/theme/colors';
+import { section } from '@/theme/web';
 
 const lengths = [[1, '1 day'], [7, '1 week'], [30, '30 days']] as const;
 /** The server may be on the same site ("/api") or have its own address. */
@@ -46,8 +47,8 @@ function Made({ link, until, onDone }: { link: string; until: string; onDone: ()
       <Text className="text-center font-normal text-[15px] leading-[22px] text-ink">The doctor scans this with their phone’s camera. No app and no sign-in. It works until {until}.</Text>
       <Text selectable style={{ width: '100%', ...(Platform.OS === 'web' ? { overflowWrap: 'anywhere' } as object : {}) }} className="text-center font-normal text-[13px] leading-[18px] text-ink-2">{link}</Text>
       <View className="w-full flex-row gap-2.5">
-        <ActionButton label={Platform.OS === 'web' ? 'Copy the link' : 'Send the link'} onPress={send} />
         <ActionButton quiet label="Done" onPress={onDone} />
+        <ActionButton label={Platform.OS === 'web' ? 'Copy the link' : 'Send the link'} onPress={send} />
       </View>
       {note && <Text accessibilityLiveRegion="polite" className="font-semibold text-sm text-ink-2">{note}</Text>}
       <Text className="text-center font-normal text-sm leading-5 text-ink-2">Anyone with this link can open these documents, so show or send it only to the doctor. You won’t see the code again after you leave this page.</Text>
@@ -58,6 +59,7 @@ function Made({ link, until, onDone }: { link: string; until: string; onDone: ()
 function Active({ personId, share }: { personId: string; share: SharesPage['shares'][number] }) {
   const client = useQueryClient();
   const when = useWhen();
+  const [asking, setAsking] = useState(false);
   const cancel = useMutation({
     mutationFn: () => api(`/people/${personId}/shares/${share.id}`, { method: 'DELETE' }),
     onSuccess: () => client.invalidateQueries({ queryKey: ['person', personId] }),
@@ -69,7 +71,15 @@ function Active({ personId, share }: { personId: string; share: SharesPage['shar
       <Text className="text-start font-normal text-sm leading-5 text-ink-2">
         {share.lastOpened ? `Opened ${when(share.lastOpened)}` : 'Not opened yet'} · works until {when(share.expiresAt)}
       </Text>
-      <TextButton label={cancel.isPending ? 'Cancelling…' : 'Cancel this link'} onPress={() => cancel.mutate()} />
+      {asking ? (
+        <View accessibilityLiveRegion="polite" className="gap-2.5 pt-2">
+          <Text className="text-start font-semibold text-[15px] leading-[21px] text-ink">Cancel this link? It stops working at once, and you’d need to send a new one.</Text>
+          <View className="flex-row gap-2.5">
+            <ActionButton quiet label="Keep it" onPress={() => setAsking(false)} />
+            <ActionButton busy={cancel.isPending} label={cancel.isPending ? 'Cancelling…' : 'Yes, cancel it'} onPress={() => cancel.mutate()} />
+          </View>
+        </View>
+      ) : <TextButton label="Cancel this link" onPress={() => setAsking(true)} />}
       <InlineError error={cancel.error} />
     </View>
   );
@@ -111,18 +121,18 @@ export default function ShareScreen() {
       <Title note={`The doctor sees only the documents you pick, nothing else in ${person.name}’s record.`}>Share with a doctor</Title>
       {shares.length > 0 && (
         <View className="px-5 pt-6">
-          <Text accessibilityRole="header" className="text-start font-bold text-[17px] text-ink">Links that work now</Text>
+          <Text accessibilityRole="header" {...section} className="text-start font-bold text-[17px] text-ink">Links that work now</Text>
           {shares.map((s) => <Active key={s.id} personId={id} share={s} />)}
         </View>
       )}
       <View className="px-5 pt-7">
-        <Text accessibilityRole="header" className="mb-1 text-start font-bold text-[17px] text-ink">Which documents?</Text>
+        <Text accessibilityRole="header" {...section} className="mb-1 text-start font-bold text-[17px] text-ink">Which documents?</Text>
         {documents.length === 0 && <Text className="text-start font-normal text-[15px] leading-[22px] text-ink-2">No filed documents yet. Add one in the Inbox first.</Text>}
         {documents.map((d) => {
           const on = chosen.includes(d.id);
           return (
             <PressableFeedback key={d.id} onPress={() => setChosen(on ? chosen.filter((x) => x !== d.id) : [...chosen, d.id])}
-              accessibilityRole="checkbox" accessibilityState={{ checked: on }} className="min-h-[56px] flex-row items-center gap-3 border-b border-rule py-3">
+              accessibilityRole="checkbox" aria-checked={on} className="min-h-[56px] flex-row items-center gap-3 border-b border-rule py-3">
               <View className={`size-[26px] items-center justify-center rounded-md ${on ? 'bg-wine' : 'border-2 border-ink-3'}`}>
                 {on && <Icon name="check" color={colors.white} size={16} strokeWidth={2.8} />}
               </View>

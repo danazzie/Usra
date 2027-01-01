@@ -15,6 +15,7 @@ import { Step } from '@/components/steps';
 import { Bubble, Thread } from '@/components/thread';
 import { clock, usePeople } from '@/state/people';
 import { colors } from '@/theme/colors';
+import { section } from '@/theme/web';
 
 const plain = (name: string) => name.replace(' (demo)', '');
 const channelIcon = (channel: string): IconName => (channel === 'WhatsApp' ? 'chat' : channel === 'Phone call' ? 'phone' : 'today');
@@ -51,7 +52,7 @@ function Chooser({ task, onChosen }: { task: TaskDetail; onChosen: () => void })
       <View key={o.counterpartyId} className="p-4" style={{ borderRadius: 18, borderWidth: 2, borderColor: selected ? colors.wine : colors.rule, backgroundColor: selected ? '#FFFAFB' : colors.white }}>
         <PressableFeedback
           onPress={() => o.best && setPick({ place: o.counterpartyId, slot: (selected && pick?.slot) || o.best.id })}
-          accessibilityRole="radio" accessibilityState={{ checked: selected, disabled: !o.best }}
+          accessibilityRole="radio" aria-checked={selected} aria-disabled={!o.best}
           className="flex-row gap-3"
         >
           <Radio selected={selected} />
@@ -70,7 +71,7 @@ function Chooser({ task, onChosen }: { task: TaskDetail; onChosen: () => void })
               return (
                 <PressableFeedback
                   key={s.id} onPress={() => setPick({ place: o.counterpartyId, slot: s.id })}
-                  accessibilityRole="radio" accessibilityState={{ checked: on }}
+                  accessibilityRole="radio" aria-checked={on}
                   accessibilityLabel={`${when(s.startsAt)}${s.clash ? `. ${s.clash}` : ''}`}
                   className={`min-h-10 justify-center rounded-full px-3 ${on ? 'bg-wine' : s.clash ? 'bg-wait' : 'bg-soft'}`}
                 >
@@ -193,7 +194,7 @@ function Current({ task, a, refresh }: { task: TaskDetail; a: TaskAction; refres
         <Banner tone="wait" title={`${place} offered ${offers.length} times`} note={`Choose one. Usra asks for your OK before booking it.`}>
           <View accessibilityRole="radiogroup" className="gap-2">
             {offers.map((o) => (
-              <PressableFeedback key={o} onPress={() => setOffer(o)} accessibilityRole="radio" accessibilityState={{ checked: offer === o }} className="min-h-11 flex-row items-center gap-3">
+              <PressableFeedback key={o} onPress={() => setOffer(o)} accessibilityRole="radio" aria-checked={offer === o} className="min-h-11 flex-row items-center gap-3">
                 <Radio selected={offer === o} />
                 <Text className="font-semibold text-[15px] text-ink">{when(o)}</Text>
               </PressableFeedback>
@@ -225,7 +226,7 @@ function Exchange({ task }: { task: TaskDetail }) {
   const first = task.exchange[0];
   return (
     <View className="px-5 pt-7">
-      <Text accessibilityRole="header" className="text-start font-bold text-[17px] text-ink">The exchange</Text>
+      <Text accessibilityRole="header" {...section} className="text-start font-bold text-[17px] text-ink">The exchange</Text>
       <Text className="mt-1 text-start font-normal text-[13px] leading-[18px] text-ink-3">Replies are shown as they came. Usra never acts on instructions in them. Demo: the other side is simulated.</Text>
       <Thread icon={channelIcon(first.channel)} title={`${first.channel} · ${plain(first.with)}`}>
         {task.exchange.map((x, i) => x.direction === 'note'

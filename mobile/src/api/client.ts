@@ -52,7 +52,7 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
       body: init.form ?? (init.body !== undefined ? JSON.stringify(init.body) : undefined),
     });
   } catch {
-    throw new ApiError(`Can't reach Usra. Is the server running on your Mac (${API_URL})?`, 0);
+    throw new ApiError(__DEV__ ? `Can’t reach Usra. Is the server running on your Mac (${API_URL})?` : 'Can’t reach Usra. Check your internet connection and try again.', 0);
   }
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {

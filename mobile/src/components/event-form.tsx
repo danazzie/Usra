@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 
 import { api } from '@/api/client';
+import { DateField, TimeField } from '@/components/date-field';
 import { ActionButton } from '@/components/screen';
 import { InlineError } from '@/components/states';
 import { TextField } from '@/components/text-field';
@@ -39,21 +40,16 @@ export function EventForm({ event, personId, startDate, onDone }: Props) {
   const submit = () => { setTried(true); if (ready && !save.isPending) save.mutate(); };
   return (
     <View className="gap-3 px-5 pt-5">
-      <TextField label="What" value={title} onChangeText={setTitle} maxLength={200} placeholder="Dentist for Omar" />
-      {tried && !title.trim() && <InlineError error="Say what it is." />}
-      <View className="flex-row gap-2.5">
-        <View className="flex-1"><TextField label="Date (YYYY-MM-DD)" value={date} onChangeText={setDate} maxLength={10} autoCapitalize="none" placeholder="2027-01-06" /></View>
-        <View className="w-32"><TextField label="Time (optional)" value={time} onChangeText={setTime} maxLength={5} placeholder="15:30" /></View>
-      </View>
-      {(tried || date.length === 10) && !validDate(date) && <InlineError error="Write the date like 2027-01-06." />}
-      {(tried || time.length === 5) && !validTime(time) && <InlineError error="Write the time like 15:30." />}
+      <TextField label="What" value={title} onChangeText={setTitle} maxLength={200} placeholder="Dentist for Omar" error={tried && !title.trim() ? 'Say what it is.' : null} />
+      <DateField label="Date" value={date} onChange={setDate} error={tried && !validDate(date) ? 'Choose a date.' : null} />
+      <TimeField tried={tried} label="Time (optional)" value={time} onChange={setTime} />
       <TextField label="Where (optional)" value={place} onChangeText={setPlace} maxLength={300} />
       <TextField label="Notes (optional)" value={notes} onChangeText={setNotes} maxLength={2000} multiline />
       {tried && !event && !personId && <InlineError error="Choose who it is for." />}
       <InlineError error={save.error} />
       <View className="flex-row gap-2.5 pt-2">
         <ActionButton quiet label="Cancel" onPress={() => onDone()} />
-        <ActionButton label={save.isPending ? 'Saving…' : 'Save'} onPress={submit} />
+        <ActionButton busy={save.isPending} label={save.isPending ? 'Saving…' : 'Save'} onPress={submit} />
       </View>
     </View>
   );

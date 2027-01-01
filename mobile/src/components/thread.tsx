@@ -9,7 +9,7 @@ export function Thread({ icon, title, children }: { icon: IconName; title: strin
     <View className="mt-2.5 gap-2 bg-chat p-3" style={{ borderRadius: 16 }}>
       <View className="flex-row items-center gap-1.5">
         <Icon name={icon} color={colors.chatGreen} size={14} />
-        <Text className="font-bold text-[11.5px] text-ink-2">{title}</Text>
+        <Text className="font-bold text-xs text-ink-2">{title}</Text>
       </View>
       {children}
     </View>
@@ -29,7 +29,7 @@ export function Bubble({ from, text, time, icon }: BubbleProps) {
         {icon && <Icon name={icon} color={colors.ink2} size={18} />}
         <Text className="shrink text-start font-normal text-[13.5px] leading-5 text-ink">{text}</Text>
       </View>
-      {time && <Text className="mt-[3px] self-end font-normal text-[11px] text-ink-3">{time}</Text>}
+      {time && <Text className="mt-[3px] self-end font-normal text-xs text-ink-3">{time}</Text>}
     </View>
   );
 }

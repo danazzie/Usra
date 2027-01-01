@@ -5,11 +5,13 @@ import { Text, View } from 'react-native';
 import { api } from '@/api/client';
 import type { PersonRecord } from '@/api/types';
 import { FactForm } from '@/components/conditions';
+import { DateField } from '@/components/date-field';
 import { ActionButton } from '@/components/screen';
 import { TextButton } from '@/components/small-button';
 import { InlineError } from '@/components/states';
 import { TextField } from '@/components/text-field';
 import { addDays, dayLabel, useToday } from '@/state/people';
+import { section } from '@/theme/web';
 
 type Supply = PersonRecord['supplies'][number];
 const white = { backgroundColor: '#FFFFFF' };
@@ -58,7 +60,7 @@ function AddMedicine({ personId, onDone }: { personId: string; onDone: () => voi
   }), onDone);
   return (
     <View className="mt-2 gap-3 bg-soft p-4" style={{ borderRadius: 18 }}>
-      <Text accessibilityRole="header" className="text-start font-bold text-[17px] text-ink">Add a medicine</Text>
+      <Text accessibilityRole="header" {...section} className="text-start font-bold text-[17px] text-ink">Add a medicine</Text>
       <TextField label="Name and strength" value={name} onChangeText={setName} maxLength={200} placeholder="As on the box" style={white} />
       <TextField label="Directions on the label (optional)" value={directions} onChangeText={setDirections} maxLength={1000} style={white} />
       <Text className="pt-1 text-start font-normal text-sm leading-5 text-ink-2">To be told before it runs out or expires:</Text>
@@ -66,12 +68,12 @@ function AddMedicine({ personId, onDone }: { personId: string; onDone: () => voi
         <View className="flex-1"><TextField label="How many now" value={quantity} onChangeText={setQuantity} keyboardType="decimal-pad" maxLength={6} placeholder="30" style={white} /></View>
         <View className="flex-1"><TextField label="Used a day" value={perDay} onChangeText={setPerDay} keyboardType="decimal-pad" maxLength={5} placeholder="1" style={white} /></View>
       </View>
-      <TextField label="Expiry date (YYYY-MM-DD)" value={expires} onChangeText={setExpires} maxLength={10} autoCapitalize="none" style={white} />
+      <DateField optional white label="Expiry date (optional)" value={expires} onChange={setExpires} />
       {tried && problem && <InlineError error={problem} />}
       <InlineError error={save.error} />
       <View className="flex-row gap-2.5">
-        <ActionButton label={save.isPending ? 'Saving…' : 'Save'} onPress={() => { setTried(true); if (!problem && !save.isPending) save.mutate(); }} />
         <ActionButton quiet label="Cancel" onPress={onDone} />
+        <ActionButton label={save.isPending ? 'Saving…' : 'Save'} onPress={() => { setTried(true); if (!problem && !save.isPending) save.mutate(); }} />
       </View>
     </View>
   );
@@ -89,15 +91,15 @@ function ChangeSupply({ personId, supply, onDone }: { personId: string; supply: 
   return (
     <View className="mb-3 gap-3 bg-soft p-4" style={{ borderRadius: 18 }}>
       <Text className="text-start font-semibold text-[15px] leading-[21px] text-ink">Got a new pack? Usra counts from today.</Text>
-      <View className="flex-row gap-2.5">
-        <View className="w-32"><TextField label="How many" value={quantity} onChangeText={setQuantity} keyboardType="decimal-pad" maxLength={6} placeholder="Same as before" style={white} /></View>
-        <View className="flex-1"><TextField label="Expires (YYYY-MM-DD)" value={expires} onChangeText={setExpires} maxLength={10} autoCapitalize="none" placeholder="Optional" style={white} /></View>
+      <View className="gap-2.5">
+        <View><TextField label="How many" value={quantity} onChangeText={setQuantity} keyboardType="decimal-pad" maxLength={6} placeholder="Same as before" style={white} /></View>
+        <DateField optional white label="Expires (optional)" value={expires} onChange={setExpires} />
       </View>
-      {!ok && (quantity !== '' || expires.length === 10) && <InlineError error="Check the number and the date." />}
+      {!ok && (quantity !== '' || expires.length === 10) && <InlineError error="Write the number only, like 30." />}
       <InlineError error={refill.error ?? stop.error} />
       <View className="flex-row gap-2.5">
-        <ActionButton label={refill.isPending ? 'Saving…' : 'New pack'} onPress={() => ok && !refill.isPending && refill.mutate()} />
         <ActionButton quiet label="Cancel" onPress={onDone} />
+        <ActionButton label={refill.isPending ? 'Saving…' : 'New pack'} busy={refill.isPending} onPress={() => { if (ok) refill.mutate(); }} />
       </View>
       {stopping ? (
         <View className="gap-1">

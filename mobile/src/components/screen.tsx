@@ -68,10 +68,10 @@ export function ForPerson({ who, children }: { who: string; children?: ReactNode
   );
 }
 
-export function ActionButton({ label, onPress, quiet }: { label: string; onPress: () => void; quiet?: boolean }) {
+export function ActionButton({ label, onPress, quiet, busy }: { label: string; onPress: () => void; quiet?: boolean; /** Working on it: can't be pressed twice. */ busy?: boolean }) {
   return (
-    <Button onPress={onPress} className={`h-[50px] flex-1 rounded-full px-4 ${quiet ? 'bg-soft' : 'bg-wine'}`}>
-      <Button.Label numberOfLines={1} className={`font-bold text-[15.5px] ${quiet ? 'text-ink' : 'text-white'}`}>{label}</Button.Label>
+    <Button onPress={onPress} isDisabled={busy} className={`min-h-[50px] flex-1 rounded-full px-4 ${quiet ? 'bg-soft-2' : 'bg-wine'}`}>
+      <Button.Label numberOfLines={2} className={`text-center font-bold text-[15.5px] ${quiet ? 'text-ink' : 'text-white'}`}>{label}</Button.Label>
     </Button>
   );
 }
