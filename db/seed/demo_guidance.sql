@@ -52,6 +52,7 @@ INSERT INTO usra.guidance_rules (country_code, kind, prevention_code, title, des
   ('QA', 'check_up', 'breast_screening', 'Breast screening (mammogram)', 'For women aged 45 to 69 with no symptoms. The Ministry of Public Health recommends it every three years.', 'Primary Health Care Corporation (PHCC): Breast Cancer Screening', 'https://www.phcc.gov.qa/clinics-and-services/browse-by-category/screening-detection/breast-cancer-screening', 'female', 540, 840, 36, '2026-01-01', 'demo'),
   ('QA', 'check_up', 'bowel_screening', 'Bowel screening (FIT kit)', 'For people aged 50 to 74 with no symptoms: a home test for hidden blood in the stool. The Ministry of Public Health recommends it every two years.', 'Primary Health Care Corporation (PHCC): Bowel Cancer Screening', 'https://www.phcc.gov.qa/clinics-and-services/browse-by-category/screening-detection/bowel-cancer-screening', NULL, 600, 900, 24, '2026-01-01', 'demo');
 
+-- @refresh: the daily refresh of the live demo (server/src/demo-refresh.ts) runs only what is below this line.
 -- Omar's card: say which entries these are, and add his first chickenpox dose (demo). Dose 2 is not on his card.
 UPDATE usra.passport_facts f SET prevention_code = v.code
 FROM (VALUES ('Hepatitis B, first dose', 'hepatitis_b_birth'), ('6-in-1 (DTaP-IPV-Hib-HepB), dose 1', 'hexa_1'),
@@ -59,7 +60,7 @@ FROM (VALUES ('Hepatitis B, first dose', 'hepatitis_b_birth'), ('6-in-1 (DTaP-IP
              ('MMR, dose 1', 'mmr_1'), ('MMR, dose 2', 'mmr_2'), ('DTaP-IPV booster', 'dtap_ipv_booster')) AS v(label, code)
 WHERE f.person_id = :'p_omar' AND f.kind = 'immunisation_record' AND f.value->>'label' = v.label;
 UPDATE usra.passport_facts SET prevention_code = 'influenza'
-WHERE kind = 'immunisation_record' AND value->>'label' = 'Flu vaccine' AND prevention_code IS NULL;
+WHERE household_id = :'hh' AND kind = 'immunisation_record' AND value->>'label' = 'Flu vaccine' AND prevention_code IS NULL;
 
 INSERT INTO usra.passport_facts (household_id, person_id, kind, value, origin, approved_by_user_id, medical_field, prevention_code, occurred_on, approved_at)
 SELECT :'hh', :'p_omar', 'immunisation_record', '{"label": "Chickenpox (varicella), dose 1", "place": "Al Wakra Family Health Centre (demo)"}',

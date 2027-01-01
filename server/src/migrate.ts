@@ -7,6 +7,7 @@ import path from 'node:path';
 import pg from 'pg';
 
 import { config } from './config.ts';
+import { withoutPsql } from './seed-files.ts';
 
 // The direct address where there is one (Neon's pooler can lose session settings between queries).
 const url = process.env.DATABASE_URL_UNPOOLED || process.env.DATABASE_URL;
@@ -19,21 +20,6 @@ const dir = path.join(config.root, 'db');
 const client = new pg.Client({ connectionString: url });
 await client.connect();
 const one = async (sql: string, values: unknown[] = []) => (await client.query(sql, values)).rows[0];
-
-/** psql variables used by the seed files: `\set name 'value'` and `:'name'`. */
-function withoutPsql(sql: string) {
-  const vars = new Map<string, string>();
-  const body = sql.split('\n').filter((line) => {
-    const m = line.match(/^\\set\s+(\w+)\s+'?([^']*)'?\s*$/);
-    if (m) { if (m[1] !== 'ON_ERROR_STOP') vars.set(m[1], m[2]); return false; }
-    if (/^\s*\\/.test(line)) throw new Error(`psql command not supported here: ${line}`);
-    return true;
-  }).join('\n');
-  return body.replace(/:'(\w+)'/g, (whole, name) => {
-    if (!vars.has(name)) throw new Error(`unknown psql variable ${name}`);
-    return `'${vars.get(name)!.replace(/'/g, "''")}'`;
-  });
-}
 
 /**
  * Each migration file runs as psql would run it: the files open and commit their own

@@ -2,7 +2,8 @@
 -- Usra · demo family (FICTIONAL). Loaded by scripts/db.sh setup / reset.
 -- Sara (signs in as sara@usra-demo.test) manages her son Omar (6). Her mother
 -- Huda ("Mama", mama@usra-demo.test) has her own login and shares with Sara.
--- Dates are relative to the day the seed runs, in Qatar time.
+-- Dates are relative to the day the seed runs, in Qatar time. The accounts and the household
+-- are kept when the live demo is refreshed (server/src/demo-refresh.ts), hence ON CONFLICT.
 -- Runs as the admin (RLS bypassed); the schema's triggers and checks still apply.
 -- =============================================================================
 \set ON_ERROR_STOP 1
@@ -18,9 +19,11 @@ SET LOCAL TimeZone = 'Asia/Qatar';
 
 INSERT INTO usra.users (id, email, email_verified_at, display_name) VALUES
   (:'sara', 'sara@usra-demo.test', now(), 'Sara'),
-  (:'mama', 'mama@usra-demo.test', now(), 'Huda');
+  (:'mama', 'mama@usra-demo.test', now(), 'Huda')
+ON CONFLICT (id) DO UPDATE SET email = excluded.email, email_verified_at = excluded.email_verified_at, display_name = excluded.display_name;
 INSERT INTO usra.households (id, name, plan, country_code, timezone, created_by_user_id)
-VALUES (:'hh', 'Sara''s family', 'family', 'QA', 'Asia/Qatar', :'sara');
+VALUES (:'hh', 'Sara''s family', 'family', 'QA', 'Asia/Qatar', :'sara')
+ON CONFLICT (id) DO UPDATE SET name = excluded.name, plan = excluded.plan, country_code = excluded.country_code, timezone = excluded.timezone;
 INSERT INTO usra.household_members (household_id, user_id, role, invited_by_user_id) VALUES
   (:'hh', :'sara', 'owner', NULL), (:'hh', :'mama', 'member', :'sara');
 INSERT INTO usra.persons (id, household_id, user_id, managed_by_user_id, display_name, relationship, date_of_birth, sex, residence_country, is_minor, created_by_user_id) VALUES

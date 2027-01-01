@@ -26,13 +26,18 @@ echo "== server"
   --external:@huggingface/transformers --external:onnxruntime-node --external:sharp --external:pg-native \
   --banner:js="import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" \
   --log-level=warning
+# The seed files, for the daily refresh of the demo family (server/src/demo-refresh.ts).
+mkdir -p "$OUT/functions/api.func/db" && cp -R "$ROOT/db/seed" "$OUT/functions/api.func/db/seed"
 cat > "$OUT/functions/api.func/.vc-config.json" <<'JSON'
 { "runtime": "nodejs24.x", "handler": "index.mjs", "launcherType": "Nodejs", "maxDuration": 120 }
 JSON
 
+# The cron runs on production only, just after midnight in Qatar (21:05 UTC; any time in that hour on
+# the Hobby plan). Vercel sends CRON_SECRET with it; without that setting the address is switched off.
 cat > "$OUT/config.json" <<'JSON'
 {
   "version": 3,
+  "crons": [{ "path": "/api/cron/demo-refresh", "schedule": "5 21 * * *" }],
   "routes": [
     { "src": "^/api(/.*)?$", "dest": "/api" },
     { "src": "^/prototype/?$", "dest": "/prototype/index.html" },

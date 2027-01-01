@@ -24,6 +24,7 @@ DELETE FROM usra.counterparties WHERE fictional;
 DELETE FROM usra.timeline_events WHERE household_id = :'hh'
   AND (notes LIKE 'Booked by Usra.%' OR notes LIKE 'From his visit summary at Al Nakheel Paediatrics:%');
 
+-- @refresh: the daily refresh of the live demo (server/src/demo-refresh.ts) runs only what is below this line.
 INSERT INTO usra.counterparties (id, kind, name, area, channel, specialties, serves_children, travel_minutes, networks, network_checked) VALUES
   ('pearl-kids-dental',  'dentist',  'Pearl Kids Dental (demo)',     'Al Wakra',     'online_booking', '{paediatric_dentistry,dental_check_up}', true,  12, '{Doha Health Plus}', current_date - 20),
   ('al-waab-smile',      'dentist',  'Al Waab Smile Clinic (demo)',  'Al Waab',      'online_booking', '{dental_check_up}',                      true,   8, '{}',                  current_date - 20),
@@ -31,7 +32,8 @@ INSERT INTO usra.counterparties (id, kind, name, area, channel, specialties, ser
   ('al-wakra-fhc',       'clinic',   'Al Wakra Family Health Centre (demo)', 'Al Wakra', 'online_booking', '{general_check_up,vaccination,eye_check}', true, 10, '{Doha Health Plus}', current_date - 20),
   ('corniche-optics',    'optician', 'Corniche Optics (demo)',       'Corniche',     'whatsapp',       '{contact_lenses,glasses}',               true,  20, '{Doha Health Plus}', current_date - 20),
   ('pearl-hearing',      'hearing',  'Pearl Hearing Care (demo)',    'The Pearl',    'phone',          '{hearing_aid_service}',                  false, 22, '{Doha Health Plus}', current_date - 20),
-  ('wellcare-pharmacy',  'pharmacy', 'Wellcare Pharmacy (demo)',     'Al Wakra',     'online_booking', '{delivery}',                             true,   6, '{Doha Health Plus}', current_date - 20);
+  ('wellcare-pharmacy',  'pharmacy', 'Wellcare Pharmacy (demo)',     'Al Wakra',     'online_booking', '{delivery}',                             true,   6, '{Doha Health Plus}', current_date - 20)
+ON CONFLICT (id) DO NOTHING;
 
 -- Free times for the next three weeks, Sunday to Thursday. Some are already taken.
 INSERT INTO usra.counterparty_slots (counterparty_id, starts_at, ends_at, taken_at)
@@ -40,7 +42,9 @@ SELECT c.id, d + t, d + t + interval '30 minutes',
 FROM usra.counterparties c,
      generate_series(current_date + 1, current_date + 21, interval '1 day') AS d,
      (VALUES (time '09:00'), (time '10:30'), (time '16:00'), (time '17:00')) AS s(t)
-WHERE c.channel = 'online_booking' AND extract(isodow FROM d) IN (7, 1, 2, 3, 4);
+WHERE c.id IN ('pearl-kids-dental', 'al-waab-smile', 'doha-family-dental', 'al-wakra-fhc', 'wellcare-pharmacy')
+  AND extract(isodow FROM d) IN (7, 1, 2, 3, 4)
+ON CONFLICT (counterparty_id, starts_at) DO NOTHING;
 
 -- Omar's dentist reminder, as filing his visit summary would leave it.
 INSERT INTO usra.timeline_events (household_id, person_id, kind, title, notes, starts_at, all_day, created_by_user_id)
