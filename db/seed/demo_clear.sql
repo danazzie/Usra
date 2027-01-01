@@ -3,7 +3,7 @@
 -- with today's dates. Run only by server/src/demo-refresh.ts, in the same
 -- transaction as the seeds, so nobody ever sees the family half empty.
 -- Every statement is limited to the one demo household, or to the fictional
--- clinics' own directory. Kept: the two demo accounts (visitors stay signed in),
+-- clinics' own directory. Kept: the demo accounts (visitors stay signed in),
 -- the household row, and its activity log, which is append-only.
 -- A new table that belongs to a household must be added here: until it is, the
 -- refresh fails and rolls back as soon as that table points at a row below.
@@ -21,6 +21,10 @@ UPDATE usra.counterparties SET network_checked = current_date - 20 WHERE fiction
 DELETE FROM usra.task_news_seen WHERE household_id = :'hh';
 DELETE FROM usra.visit_questions WHERE household_id = :'hh';
 DELETE FROM usra.helper_passes WHERE household_id = :'hh';
+DELETE FROM usra.standing_orders WHERE household_id = :'hh';
+DELETE FROM usra.task_handovers WHERE household_id = :'hh';      -- with what an operator opened
+DELETE FROM usra.forms WHERE household_id = :'hh';
+DELETE FROM usra.simple_links WHERE household_id = :'hh';
 DELETE FROM usra.approvals WHERE household_id = :'hh';
 DELETE FROM usra.conversation_turns WHERE household_id = :'hh';
 DELETE FROM usra.actions WHERE household_id = :'hh';

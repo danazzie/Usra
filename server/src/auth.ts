@@ -14,10 +14,10 @@ const emailSchema = z.string().trim().toLowerCase().email().max(254);
 
 export const authRoutes = new Hono();
 
-// USRA_DEMO_CODES=1 (the public web demo): the code for the two fictional demo accounts comes back
+// USRA_DEMO_CODES=1 (the public web demo): the code for the fictional demo accounts comes back
 // in the reply and shows on screen, so a visitor can try Usra without the server's logs. Never for
 // any other address, so a real account's code is still only sent to its owner.
-const DEMO_EMAILS = new Set(['sara@usra-demo.test', 'mama@usra-demo.test']);
+const DEMO_EMAILS = new Set(['sara@usra-demo.test', 'mama@usra-demo.test', 'operator@usra-demo.test']);
 const showsDemoCode = (email: string) => process.env.USRA_DEMO_CODES === '1' && DEMO_EMAILS.has(email);
 
 /** Step 1: send a 6-digit code. On the Mac it is printed in the server log. */

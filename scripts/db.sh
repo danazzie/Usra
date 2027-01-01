@@ -48,7 +48,7 @@ seed() {
     && psql -Xq -v ON_ERROR_STOP=1 -d "$DB" -f "$ROOT/db/seed/demo_history.sql" >/dev/null \
     && psql -Xq -v ON_ERROR_STOP=1 -d "$DB" -f "$ROOT/db/seed/demo_actions.sql" >/dev/null \
     && psql -Xq -v ON_ERROR_STOP=1 -d "$DB" -f "$ROOT/db/seed/demo_guidance.sql" >/dev/null && echo "seeded the demo family"
-  seed_more; seed_stories
+  seed_more; seed_stories; seed_agent_stories
 }
 
 seed_more() {
@@ -69,6 +69,15 @@ seed_stories() {
   echo "added bookings, questions and orders to try"
 }
 
+seed_agent_stories() {
+  # Examples for the stories of migration 0014. Not in the eval copy either.
+  if [[ "$DB" == usra_eval ]]; then return; fi
+  if psql -XAtq -d "$DB" -c "select 1 from public.schema_migrations where name='seed_agent_stories'" | grep -q 1; then return; fi
+  psql -Xq -v ON_ERROR_STOP=1 -d "$DB" -f "$ROOT/db/seed/demo_agent_stories.sql" >/dev/null
+  psql -XAtq -d "$DB" -c "insert into public.schema_migrations (name) values ('seed_agent_stories')"
+  echo "added approvals, repeat orders and a request for help to try"
+}
+
 seed_documents() {
   # Letters and reports, filed and waiting (server/src/demo-documents.ts). Not in the eval copy either.
   if [[ "$DB" == usra_eval ]]; then return; fi
@@ -86,7 +95,7 @@ case "${1:-}" in
     if ! psql -XAtq -d "$DB" -c "select 1 from public.schema_migrations where name='seed'" | grep -q 1; then
       seed; psql -XAtq -d "$DB" -c "insert into public.schema_migrations (name) values ('seed')"
     fi
-    seed_more; seed_stories; seed_documents ;;
+    seed_more; seed_stories; seed_agent_stories; seed_documents ;;
   start) start ;;
   stop) pg_ctl -D "$DATA" -m fast stop ;;
   status) pg_ctl -D "$DATA" status ;;

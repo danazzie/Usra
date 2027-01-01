@@ -182,7 +182,7 @@ test('a two-week-old demo becomes as good as new, and nobody else’s rows are t
 
   assert.deepEqual(await family(), fresh);
   assert.deepEqual(await everyoneElse(), others);
-  const free = await rows(`SELECT c.id FROM usra.counterparties c WHERE c.channel = 'online_booking'
+  const free = await rows(`SELECT c.id FROM usra.counterparties c WHERE c.channel = 'online_booking' AND c.kind <> 'insurer'
     AND NOT EXISTS (SELECT 1 FROM usra.counterparty_slots s WHERE s.counterparty_id = c.id AND s.taken_at IS NULL AND s.starts_at > current_date + 14)`);
   assert.deepEqual(free, [], 'every clinic has free times in the weeks ahead');
   const me = await app.request('/me', { headers: { authorization: `Bearer ${saraToken}` } });

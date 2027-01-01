@@ -52,9 +52,10 @@ const sign = (id: string, userId: string, expires: number) =>
   createHmac('sha256', linkKey).update(`${id}.${userId}.${expires}`).digest('base64url');
 
 /** The file is read as userId, so row-level security still decides. */
-export function fileLink(id: string, userId: string) {
+export const fileLink = (id: string, userId: string) => signedLink('/files', id, userId);
+export function signedLink(path: '/files' | '/f', id: string, userId: string) {
   const expires = Math.floor(Date.now() / 1000) + LINK_SECONDS;
-  return `/files/${id}?u=${userId}&e=${expires}&s=${sign(id, userId, expires)}`;
+  return `${path}/${id}?u=${userId}&e=${expires}&s=${sign(id, userId, expires)}`;
 }
 export function checkLink(id: string, userId: string | undefined, e: string | undefined, s: string | undefined) {
   const expires = Number(e);

@@ -7,7 +7,7 @@ import path from 'node:path';
 import pg from 'pg';
 
 import { config } from './config.ts';
-import { addDemoDocuments } from './demo-documents.ts';
+import { addDemoDocuments, laterDocuments } from './demo-documents.ts';
 import { withoutPsql } from './seed-files.ts';
 
 // The direct address where there is one (Neon's pooler can lose session settings between queries).
@@ -62,17 +62,19 @@ try {
   // Added later: also reaches databases that were seeded before it existed.
   await apply('seed_more', withoutPsql(readFileSync(path.join(dir, 'seed', 'demo_more.sql'), 'utf8')));
   await apply('seed_stories', withoutPsql(readFileSync(path.join(dir, 'seed', 'demo_stories.sql'), 'utf8')));
-  if (!(await one(`SELECT 1 AS ok FROM public.schema_migrations WHERE name = 'seed_documents'`))) {
+  await apply('seed_agent_stories', withoutPsql(readFileSync(path.join(dir, 'seed', 'demo_agent_stories.sql'), 'utf8')));
+  for (const [marker, only] of [['seed_documents', undefined], ...laterDocuments] as const) {
+    if (await one('SELECT 1 AS ok FROM public.schema_migrations WHERE name = $1', [marker])) continue;
     await client.query('BEGIN');
     try {
-      await addDemoDocuments(client);
-      await client.query(`INSERT INTO public.schema_migrations (name) VALUES ('seed_documents')`);
+      await addDemoDocuments(client, undefined, only);
+      await client.query('INSERT INTO public.schema_migrations (name) VALUES ($1)', [marker]);
       await client.query('COMMIT');
     } catch (error) {
       await client.query('ROLLBACK').catch(() => {});
-      throw new Error(`seed_documents: ${(error as Error).message}`);
+      throw new Error(`${marker}: ${(error as Error).message}`);
     }
-    console.log('applied seed_documents');
+    console.log(`applied ${marker}`);
   }
 } finally {
   await client.end();

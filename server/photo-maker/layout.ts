@@ -10,7 +10,7 @@ export type Look = {
 
 const INK = '#25252d', SOFT = '#62626d';
 /** What is printed at the foot, so a picture that leaves the app still says what it is. */
-const FOOT = 'Fictional organisation. Made for the Usra demo, not a real document.';
+export const FOOT = 'Fictional organisation. Made for the Usra demo, not a real document.';
 
 function logo(s: Sheet, kind: Look['logo'], x: number, y: number, r: number, color: string, back: string) {
   const arc = (cx: number, cy: number, rad: number, from: number, to: number, n = 20): Point[] =>

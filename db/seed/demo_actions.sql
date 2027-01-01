@@ -14,6 +14,7 @@ SET LOCAL TimeZone = 'Asia/Qatar';
 \set p_mama '5a5a0000-0000-4000-8000-0000000000b3'
 
 -- Start again: this file can be run on its own to reset the demo's tasks.
+DELETE FROM usra.standing_orders WHERE household_id = :'hh';
 DELETE FROM usra.approvals WHERE household_id = :'hh';
 DELETE FROM usra.conversation_turns WHERE household_id = :'hh';
 DELETE FROM usra.actions WHERE household_id = :'hh';

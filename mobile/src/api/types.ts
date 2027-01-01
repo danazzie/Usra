@@ -19,6 +19,8 @@ export type Me = {
   user: { id: string; email: string | null; name: string | null };
   household: { id: string; name: string | null; plan: string; country_code: string; timezone: string; role: string } | null;
   people: Person[];
+  /** OP1: a person at Usra, with no family of their own here. */
+  operator: boolean;
 };
 
 export type CalendarItem = {
@@ -45,12 +47,13 @@ export type PersonRecord = {
   /** Typed in by hand with no count. Ones with a count are supplies. */
   medicines: { id: string; name: string; details: string | null; source: string }[];
   upcoming: CalendarItem[];
-  supplies: { id: string; kind: string; name: string; directions: string | null; runsOutOn: string | null; expiresOn: string | null; paused: boolean; canOrder: boolean; order: { taskId: string | null; comingAt: string | null } }[];
+  supplies: { id: string; kind: string; name: string; directions: string | null; runsOutOn: string | null; expiresOn: string | null; paused: boolean; canOrder: boolean; canRepeat: boolean; order: { taskId: string | null; comingAt: string | null; repeat: { limit: string; nextOn: string } | null; setUpId: string | null; priceToday: number } }[];
   documents: { id: string; title: string; contentType: string; channel: string; date: string; status: string; group: RecordGroup | null; groupLabel: string | null }[] | null;
   coverage: { id: string; insurer: string; plan: string | null; numberEnd: string; validUntil: string | null } | null;
   access: { title: string; points: string[] };
   counts: Record<RecordView, number>;
   canEdit: boolean;
+  canRequest: boolean;
 };
 
 export type InboxState = 'reading' | 'problem' | 'owner' | 'review' | 'filed';
@@ -81,6 +84,8 @@ export type Finding = {
   details: string | null;
   due_within_days: number | null;
   quote: string;
+  /** The same words in English, when the document is in another language. */
+  quoteEnglish: string | null;
   page: number;
   confidence: number;
   flags: string[];
@@ -92,6 +97,9 @@ export type InboxDetail = InboxSummary & {
   findings: Finding[];
   owners: { id: string; name: string; label: string }[];
   canMove: boolean;
+  language: string;
+  translation: { original: string; english: string }[] | null;
+  translationChecked: boolean;
 };
 
 export type RecordGroup = 'vaccinations' | 'visits' | 'results' | 'medicines' | 'other';
@@ -131,7 +139,7 @@ export type HandlingItem = {
 // Milestone 5: what Usra is doing, and the steps that need an OK.
 export type TaskGroup = 'needs_you' | 'in_progress' | 'later' | 'stopped' | 'done';
 export type TaskSummary = {
-  id: string; kind: 'booking' | 'share' | 'call' | 'order' | 'change' | 'cancel'; title: string; personId: string; personName: string;
+  id: string; kind: 'booking' | 'share' | 'call' | 'order' | 'change' | 'cancel' | 'preapproval' | 'repeat'; title: string; personId: string; personName: string;
   group: TaskGroup; note: string; channel: string; counterparty: string | null; question: string | null; updatedAt: string;
 };
 export type Delivery = {
@@ -145,11 +153,13 @@ export type BookingOption = {
   network: { status: 'listed' | 'not_listed' | 'unknown'; text: string }; slots: Slot[]; best: Slot | null; why: string;
 };
 export type TaskAction = {
-  id: string; kind: 'book' | 'send_card' | 'call' | 'order' | 'change' | 'cancel';
+  id: string; kind: 'book' | 'send_card' | 'call' | 'order' | 'change' | 'cancel' | 'preapproval' | 'repeat';
   state: 'awaiting_approval' | 'approved' | 'waiting_reply' | 'needs_family' | 'confirmed' | 'declined' | 'stopped' | 'failed';
   channel: string; counterparty: string; purpose: string; discloses: string[]; payloadSha256: string;
   startsAt: string | null; scheduledFor: string | null; snoozed: boolean; notSentToClinic: string;
-  result: { reference: string | null; eventId: string | null; offers: string[] | null; problem: string | null; deliveryFrom: string | null };
+  result: { reference: string | null; eventId: string | null; offers: string[] | null; problem: string | null; deliveryFrom: string | null; validUntil: string | null; yourPart: string | null; nextOn: string | null };
+  /** AP8 and IC5 */
+  price: string | null; priceLimit: string | null; letter: string | null; automatic: boolean;
   /** AP6: what the clinic changed since the last yes. */
   changes: { what: string; was: string; now: string }[] | null;
   /** BK5: the booking as it is now. MS4: the medicine and the pack. */
@@ -161,6 +171,10 @@ export type TaskDetail = TaskSummary & {
   need: string | null; dueBy: string | null; sourceEventId: string | null; canRequest: boolean; canApprove: boolean;
   options: { options: BookingOption[]; dueBy: string; insurer: string | null } | null;
   movingFrom: string | null;
+  /** IC5: documents that could be sent when the insurer asks for a letter. */
+  letters: { id: string; title: string; mentions: boolean }[] | null;
+  /** OP1 */
+  help: { askedAt: string; started: boolean } | null; canAskHelp: boolean;
   action: TaskAction | null;
   exchange: { direction: 'out' | 'in' | 'note'; text: string; at: string; channel: string; with: string }[];
   decisions: { decision: 'approved' | 'declined'; by: string; at: string }[];
@@ -224,4 +238,23 @@ export type HandledPage = { person: { id: string; name: string }; helpers: strin
 /** IN10 */
 export type VoiceInfo = {
   canRecord: boolean; maxSeconds: number; maxCharacters: number; notice: string | null; samples: { id: string; label: string; text: string }[];
+};
+
+export type FormsPage = {
+  person: { id: string; name: string }; templates: { id: string; title: string; from: string }[];
+  forms: { id: string; title: string; from: string; at: string; gaps: number; checked: boolean }[];
+};
+export type FilledForm = {
+  id: string; personId: string; personName: string; title: string; from: string; checked: boolean; gaps: number; print: string;
+  sections: { title: string; fields: { key: string; label: string; long: boolean; value: string; source: { text: string; documentId: string | null } | null; hint: string }[] }[];
+};
+
+/** OP1, OP2 */
+export type OpsItem = { id: string; title: string; personName: string; note: string | null; askedAt: string; mine: boolean; claimed: boolean };
+export type OpsTask = {
+  id: string; title: string; kind: string; need: string | null; personName: string; note: string | null; askedAt: string;
+  state: string | null; problem: string | null; clinic: string | null; discloses: string[]; canPropose: boolean;
+  exchange: { direction: 'out' | 'in' | 'note'; text: string; at: string }[];
+  times: { slotId: string; clinic: string; startsAt: string }[];
+  private: { until: string; dateOfBirth: string | null; insurer: string | null; memberNumber: string | null } | null;
 };

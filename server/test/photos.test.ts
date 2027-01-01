@@ -49,7 +49,7 @@ const settled = async (id: string) => {
 test('every demo document has its saved photo, made from the words the app uses', async () => {
   const said = JSON.parse(await readFile(path.join(photoDir, 'texts.json'), 'utf8'));
   const all = [...demoDocuments.map((d) => [d.key, d.text]), ...Object.entries(samples).map(([id, s]) => [id, s.text])];
-  assert.equal(all.length, 13);
+  assert.equal(all.length, 14);
   for (const [key, text] of all) {
     const photo = await demoPhoto(key);
     assert.deepEqual([...photo.subarray(0, 3)], [0xff, 0xd8, 0xff], `${key} is a JPEG`);

@@ -15,9 +15,11 @@ meRoutes.get('/', async (c) => {
        FROM usra.households h JOIN usra.household_members m ON m.household_id = h.id AND m.user_id = $1
        ORDER BY m.created_at`, [userId])).rows;
     const people = await listPeople(db, userId);
+    const operator = (await db.query(`SELECT usra.is_operator() AS ok`)).rows[0].ok as boolean;
     return {
       user: { id: account.id, email: account.email, name: account.display_name },
       household: households[0] ?? null,
+      operator,
       people,
     };
   }));

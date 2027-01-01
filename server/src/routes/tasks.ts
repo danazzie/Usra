@@ -5,6 +5,9 @@ import { bookingBehind, deliveryStatus, draftBooking, draftBookingChange, draftF
 import { resumeBooking, startBooking, waitingFor } from '../agents/booking-graph.ts';
 import type { AuthEnv } from '../auth.ts';
 import { asAgent, asUser, type Db } from '../db.ts';
+import { draftPreapproval, insurerOf, lettersFor } from '../agents/preapproval.ts';
+import { qar } from '../agents/repeat.ts';
+import { logged } from '../audit.ts';
 import { bad, notFound } from '../errors.ts';
 import { can, listPeople, type Person } from '../people.ts';
 import { localDate } from './week.ts';
@@ -15,9 +18,11 @@ const uuid = z.uuid();
 const channelWords: Record<string, string> = { online_booking: 'Online booking', whatsapp: 'WhatsApp', phone: 'Phone call' };
 
 type Row = Record<string, any>;
+const channelOf = (a: Row) => (['order', 'repeat'].includes(a.kind) ? 'Online order' : a.kind === 'preapproval' ? 'Insurer’s website' : channelWords[a.channel]);
 const choosable = (t: Row) => t.kind === 'booking' || t.kind === 'change';
 const problems: Record<string, string> = {
   booking_moved: 'Not sent: the booking changed first. Ask again from the calendar.', already_coming: 'Not ordered: it is already on its way.',
+  insurer_no: 'The insurer said no. Read why.', supply_changed: 'Not set up: the medicine changed first.',
 };
 
 /** What the list shows for a task: where it stands, and whether it waits for the person. */
@@ -33,6 +38,9 @@ export function summary(t: Row, full: Row | undefined, people: Person[]) {
   const note = !a ? (t.due_by ? `Choose a time · due by ${spoken(new Date(`${t.due_by}T12:00:00+03:00`)).split(',')[0]}` : 'Choose a time')
     : a.state === 'awaiting_approval' ? a.purpose
     : a.state === 'failed' ? (problems[a.result?.problem] ?? 'Not sent. Nothing was shared.')
+    : a.state === 'confirmed' && a.kind === 'preapproval' ? `Approved by ${a.counterparty_name}`
+    : a.state === 'confirmed' && a.kind === 'repeat' ? `On: ${a.payload.pack}, up to ${qar(a.payload.price_limit)}`
+    : a.state === 'needs_family' && a.result?.problem === 'letter_needed' ? `${a.counterparty_name} needs the doctor’s letter`
     : a.state === 'confirmed' && a.kind === 'cancel' ? `Cancelled with ${a.counterparty_name}`
     : a.state === 'confirmed' && a.kind === 'order' && a.result?.delivery_from ? `Ordered · comes ${spoken(new Date(a.result.delivery_from))}`
     : a.state === 'confirmed' && a.kind === 'change' ? `Moved to ${spoken(new Date(a.result.starts_at))} · ${a.counterparty_name}`
@@ -45,7 +53,7 @@ export function summary(t: Row, full: Row | undefined, people: Person[]) {
     : a.counterparty_name;
   return {
     id: t.id, kind: t.kind, title: t.title, personId: t.person_id, personName: who?.name ?? '', group, note,
-    channel: a?.kind === 'order' ? 'Online order' : a ? channelWords[a.channel] : 'Online booking', counterparty: a?.counterparty_name ?? null,
+    channel: a ? channelOf(a) : 'Online booking', counterparty: a?.counterparty_name ?? null,
     question: a?.state === 'awaiting_approval' ? a.purpose : null, updatedAt: t.updated_at,
   };
 }
@@ -156,6 +164,79 @@ export async function requestBooking(userId: string, wanted: { personId: string;
   return id;
 }
 
+/** IC5: ask the insurer to approve a treatment. The first request is drafted and waits for an OK. */
+taskRoutes.post('/preapproval', async (c) => {
+  const userId = c.get('userId');
+  const parsed = z.object({ personId: uuid, treatment: z.string().trim().min(3).max(120) }).safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) throw bad('Say what needs the insurer’s approval.');
+  const { personId, treatment } = parsed.data;
+  const made = await asUser(userId, async (db) => {
+    const person = (await listPeople(db, userId)).find((p) => p.id === personId);
+    if (!person || !can(person, 'request_actions')) throw bad(`You can’t ask Usra to do this for ${person?.name ?? 'them'}.`);
+    const draft = await personForDraft(db, personId);
+    const insurer = await insurerOf(db, draft.card?.insurer_name);
+    if (!insurer) throw bad(draft.card ? `Usra can’t send requests to ${draft.card.insurer_name} yet.` : `Add ${person.name}’s insurance card first.`);
+    const same = (await db.query(
+      `SELECT id FROM usra.tasks WHERE person_id = $1 AND kind = 'preapproval' AND status IN ('open', 'waiting') AND lower(need) = lower($2) LIMIT 1`, [personId, treatment])).rows[0];
+    if (same) return { id: same.id as string };
+    const task = (await db.query(
+      `INSERT INTO usra.tasks (household_id, person_id, kind, title, need, counterparty_kind, created_by_user_id) VALUES ($1, $2, 'preapproval', $3, $4, 'insurer', $5)
+       RETURNING id, household_id, person_id, need`, [person.householdId, personId, `Insurance approval: ${treatment} for ${person.name}`, treatment, userId])).rows[0];
+    await logged(db, { householdId: person.householdId, userId, personId, action: 'task.started', type: 'task', id: task.id });
+    return { id: task.id as string, task, draft, insurer };
+  });
+  if (made.task) await asAgent(userId, (db) => draftPreapproval(db, made.task, made.draft!, made.insurer!));
+  return c.json({ id: made.id }, 201);
+});
+
+/** IC5: the family chose which letter to send. That is a new request with its own OK. */
+taskRoutes.post('/:id/letter', async (c) => {
+  const userId = c.get('userId'), id = c.req.param('id');
+  const parsed = z.object({ documentId: uuid }).safeParse(await c.req.json().catch(() => null));
+  if (!uuid.safeParse(id).success) throw notFound();
+  if (!parsed.success) throw bad('Choose a document.');
+  const ready = await asUser(userId, async (db) => {
+    const t = (await db.query(`SELECT * FROM usra.tasks WHERE id = $1 AND kind = 'preapproval' AND status = 'open'`, [id])).rows[0];
+    const person = t && (await listPeople(db, userId)).find((p) => p.id === t.person_id);
+    if (!t || !can(person, 'request_actions')) throw notFound();
+    const asked = (await db.query(`SELECT result->>'reference' AS reference FROM usra.actions WHERE task_id = $1 AND kind = 'preapproval' AND result->>'problem' = 'letter_needed' ORDER BY created_at DESC LIMIT 1`, [id])).rows[0];
+    if (!asked) throw bad('The insurer hasn’t asked for a letter.');
+    const letter = (await db.query(`SELECT id, title FROM usra.inbox_items WHERE id = $1 AND person_id = $2 AND status = 'filed'`, [parsed.data.documentId, t.person_id])).rows[0];
+    if (!letter) throw bad('File that document first, then choose it here.');
+    const draft = await personForDraft(db, t.person_id), insurer = await insurerOf(db, draft.card?.insurer_name);
+    if (!insurer) throw bad('The insurance card has changed. Start a new request.');
+    return { t, draft, insurer, letter: { id: letter.id as string, title: (letter.title ?? 'Document') as string }, reference: asked.reference as string };
+  });
+  const actionId = await asAgent(userId, (db) => draftPreapproval(db, ready.t, ready.draft, ready.insurer, { letter: ready.letter, reference: ready.reference }));
+  return c.json({ actionId });
+});
+
+/** OP1: ask a person at Usra to help with a stuck task, or take that back. */
+taskRoutes.post('/:id/help', async (c) => {
+  const userId = c.get('userId'), id = c.req.param('id');
+  const parsed = z.object({ note: z.string().trim().min(1).max(500).optional() }).safeParse(await c.req.json().catch(() => null));
+  if (!uuid.safeParse(id).success) throw notFound();
+  if (!parsed.success) throw bad('Keep the note under 500 letters.');
+  await asUser(userId, async (db) => {
+    const t = (await db.query(`SELECT household_id, person_id FROM usra.tasks WHERE id = $1 AND status IN ('open', 'waiting')`, [id])).rows[0];
+    const person = t && (await listPeople(db, userId)).find((p) => p.id === t.person_id);
+    if (!t || !can(person, 'request_actions')) throw notFound();
+    const added = await db.query(
+      `INSERT INTO usra.task_handovers (household_id, person_id, task_id, note, asked_by_user_id) VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING`, [t.household_id, t.person_id, id, parsed.data.note ?? null, userId]);
+    if (added.rowCount) await logged(db, { householdId: t.household_id, userId, personId: t.person_id, action: 'task.help_asked', type: 'task', id });
+  });
+  return c.json({ ok: true }, 201);
+});
+taskRoutes.delete('/:id/help', async (c) => {
+  const userId = c.get('userId'), id = c.req.param('id');
+  if (!uuid.safeParse(id).success) throw notFound();
+  await asUser(userId, async (db) => {
+    const r = (await db.query(`UPDATE usra.task_handovers SET closed_at = now() WHERE task_id = $1 AND closed_at IS NULL RETURNING household_id, person_id`, [id])).rows[0];
+    if (r) await logged(db, { householdId: r.household_id, userId, personId: r.person_id, action: 'task.help_ended', type: 'task', id });
+  });
+  return c.json({ ok: true });
+});
+
 /** One task: options to choose from, the step waiting for an OK, and the whole exchange (AP4). */
 taskRoutes.get('/:id', async (c) => {
   const userId = c.get('userId');
@@ -172,12 +253,14 @@ taskRoutes.get('/:id', async (c) => {
        WHERE a.task_id = $1 ORDER BY a.created_at`, [id])).rows;
     const current = [...actions].reverse().find((a) => a.state !== 'declined' && !a.result.replaced_by) ?? actions.at(-1);
     const turns = (await db.query(
-      `SELECT t.action_id, t.direction, t.content, t.created_at, a.channel, c.name AS counterparty_name
+      `SELECT t.action_id, t.direction, t.content, t.created_at, a.channel, a.kind, c.name AS counterparty_name
        FROM usra.conversation_turns t JOIN usra.actions a ON a.id = t.action_id JOIN usra.counterparties c ON c.id = a.counterparty_id
        WHERE a.task_id = $1 ORDER BY t.id`, [id])).rows;
     const approvals = (await db.query(
       `SELECT p.action_id, p.decision, p.created_at, u.display_name FROM usra.approvals p JOIN usra.users u ON u.id = p.approved_by_user_id
        WHERE p.action_id = ANY($1) ORDER BY p.created_at`, [actions.map((a) => a.id)])).rows;
+    const asking = current?.kind === 'preapproval' && (current.state === 'needs_family' || (current.state === 'awaiting_approval' && current.payload.letter));
+    const help = (await db.query(`SELECT asked_at, claimed_at FROM usra.task_handovers WHERE task_id = $1 AND closed_at IS NULL`, [id])).rows[0];
     const choosing = choosable(t) && t.status === 'open' && (!current || current.state === 'needs_family');
     // BK5: a booking moves within the clinic that has it.
     const booking = ['change', 'cancel'].includes(t.kind) && t.source_event_id ? await bookingBehind(db, t.source_event_id) : null;
@@ -188,24 +271,33 @@ taskRoutes.get('/:id', async (c) => {
       need: t.need, dueBy: t.due_by, sourceEventId: t.source_event_id,
       canRequest: can(person, 'request_actions'), canApprove: can(person, 'approve_actions'),
       options, movingFrom: moving,
+      // IC5: what could be sent when the insurer asks for the doctor's letter. The family chooses.
+      letters: asking ? await lettersFor(db, t.person_id, t.need) : null,
+      // OP1: a person at Usra can help with a task that is stuck.
+      help: help ? { askedAt: help.asked_at, started: !!help.claimed_at } : null,
+      canAskHelp: !help && can(person, 'request_actions') && !!current && ['open', 'waiting'].includes(t.status) && ['needs_family', 'failed'].includes(current.state),
       action: current && {
-        id: current.id, kind: current.kind, state: current.state, channel: current.kind === 'order' ? 'Online order' : channelWords[current.channel], counterparty: current.counterparty_name,
+        id: current.id, kind: current.kind, state: current.state, channel: channelOf(current), counterparty: current.counterparty_name,
         purpose: current.purpose, discloses: current.discloses as string[],
         // AP1: the app sends this back with the OK, so the yes covers exactly what was shown.
         payloadSha256: Buffer.from(current.payload_sha256).toString('hex'),
         startsAt: current.payload.starts_at ?? null, scheduledFor: current.scheduled_for,
         snoozed: !!current.snoozed_until && new Date(current.snoozed_until) > new Date(),
         result: { reference: current.result.reference ?? null, eventId: current.result.event_id ?? null, offers: current.result.offers ?? null, problem: current.result.problem ?? null,
-          deliveryFrom: current.result.delivery_from ?? null },
+          deliveryFrom: current.result.delivery_from ?? null, validUntil: current.result.valid_until ?? null, yourPart: current.result.your_part ?? null, nextOn: current.result.next_on ?? null },
+        price: current.payload.price != null ? (typeof current.payload.price === 'number' ? qar(current.payload.price) : current.payload.price) : null,
+        priceLimit: current.payload.price_limit != null ? qar(current.payload.price_limit) : null, letter: current.payload.letter?.title ?? null, automatic: !!current.payload.standing_order_id && !current.payload.agreed,
         // AP6: what the clinic changed since the last yes, side by side.
         changes: current.payload.agreed?.changes ?? null, from: current.payload.from ?? null, item: current.payload.item ?? null, pack: current.payload.pack ?? null,
         notSentToClinic: current.kind === 'book' && current.payload.price ? `No payment by Usra. You pay ${current.payload.price} at the clinic.`
           : current.kind === 'book' ? 'No payment. The clinic confirms any co-pay at check-in.'
           : current.kind === 'change' ? 'The old time stays booked unless the clinic confirms the new one.'
           : current.kind === 'cancel' ? 'No payment. The calendar entry goes only once the clinic confirms.'
+          : current.kind === 'preapproval' ? 'No payment, and nothing is booked. This only asks the insurer.'
+          : current.kind === 'repeat' ? 'No payment by Usra. If the price goes over your limit or the pack changes, Usra asks you first.'
           : current.kind === 'order' ? 'No payment by Usra. You pay the courier. The dose and the pack stay as they are.' : current.kind === 'send_card' ? 'Nothing else from your record. No payment: Usra asks before ordering.' : 'Nothing is booked until you say yes.',
       },
-      exchange: turns.map((x) => ({ direction: x.direction, text: x.content, at: x.created_at, channel: channelWords[x.channel], with: x.counterparty_name })),
+      exchange: turns.map((x) => ({ direction: x.direction, text: x.content, at: x.created_at, channel: channelOf(x), with: x.counterparty_name })),
       decisions: approvals.map((p) => ({ decision: p.decision, by: p.display_name, at: p.created_at })),
     };
   }));
@@ -253,13 +345,17 @@ const actionOr404 = async (db: Db, id: string) => {
 };
 
 /** AP2–AP3: yes (after press and hold), no, or later. A yes covers only the payload the person saw. */
+export type Decision = 'approve' | 'decline' | 'later';
 taskRoutes.post('/actions/:id/decide', async (c) => {
-  const userId = c.get('userId');
   const parsed = z.object({ decision: z.enum(['approve', 'decline', 'later']), payloadSha256: z.string().regex(/^[0-9a-f]{64}$/) })
     .safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) throw bad('Something is missing. Try again.');
-  const { decision, payloadSha256 } = parsed.data;
-  const id = c.req.param('id');
+  await decideAction(c.get('userId'), c.req.param('id'), parsed.data.decision, parsed.data.payloadSha256);
+  return c.json({ ok: true });
+});
+
+/** Also used by the simple page (routes/simple-page.ts), so both follow the same rules. */
+export async function decideAction(userId: string, id: string, decision: Decision, payloadSha256: string, via?: 'simple page') {
   const taskId = await asUser(userId, async (db) => {
     const a = await actionOr404(db, id);
     const person = (await listPeople(db, userId)).find((p) => p.id === a.person_id);
@@ -278,7 +374,7 @@ taskRoutes.post('/actions/:id/decide', async (c) => {
     }
     await db.query(`INSERT INTO usra.audit_events (household_id, actor_kind, actor_user_id, person_id, action, object_type, object_id, details)
                     VALUES ($1, 'user', $2, $3, $4, 'action', $5, $6)`,
-      [a.household_id, userId, a.person_id, `action.${decision === 'approve' ? 'approved' : decision === 'decline' ? 'declined' : 'snoozed'}`, id, { payload_sha256: payloadSha256, discloses: a.discloses }]);
+      [a.household_id, userId, a.person_id, `action.${decision === 'approve' ? 'approved' : decision === 'decline' ? 'declined' : 'snoozed'}`, id, { payload_sha256: payloadSha256, discloses: a.discloses, ...(via ? { via } : {}) }]);
     return a.task_id as string | null;
   });
   // The approval is saved above, bound to the payload. Now the booking agent, if it is waiting for
@@ -286,11 +382,10 @@ taskRoutes.post('/actions/:id/decide', async (c) => {
   const pause = taskId && decision !== 'later' ? await waitingFor(taskId) : null;
   if (taskId && pause?.step === 'approve' && pause.actionId === id) {
     await resumeBooking(taskId, { decision: decision === 'approve' ? 'approve' : 'decline', by: userId });
-    return c.json({ ok: true });
+    return;
   }
   if (decision === 'approve') await asAgent(userId, (db) => execute(db, userId, id));
-  return c.json({ ok: true });
-});
+}
 
 /** AP5: stop a call before it happens, or let it go ahead again. */
 taskRoutes.post('/actions/:id/stop', async (c) => {

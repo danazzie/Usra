@@ -9,6 +9,7 @@ import { ActivityIndicator, Text, View } from 'react-native';
 import { api, API_URL } from '@/api/client';
 import type { Finding, InboxDetail } from '@/api/types';
 import { Avatar } from '@/components/avatar';
+import { CheckRow } from '@/components/check-row';
 import { FollowUps } from '@/components/follow-ups';
 import { Icon } from '@/components/icons';
 import { DateField, TimeField } from '@/components/date-field';
@@ -83,6 +84,29 @@ function Original({ doc }: { doc: InboxDetail }) {
   );
 }
 
+/** A letter in Arabic: each line as written, with plain English under it, so someone can compare them. */
+function Translation({ doc }: { doc: InboxDetail }) {
+  const [open, setOpen] = useState(doc.state !== 'filed');
+  if (doc.language === 'en') return null;
+  const lines = doc.translation;
+  return (
+    <View className="px-5 pt-6">
+      <Text accessibilityRole="header" {...section} className="text-start font-bold text-[17px] text-ink">In plain English</Text>
+      <Text className="mt-0.5 text-start font-normal text-[15px] leading-[21px] text-ink-2">
+        {lines ? 'This letter is in Arabic. Usra put it into English to help you read it. It can be wrong, so the Arabic is what counts.' : 'This letter is in Arabic, and Usra couldn’t put all of it into English. Ask someone who reads Arabic before you rely on it.'}
+      </Text>
+      {doc.translationChecked && <View className="mt-2 flex-row"><Tag tone="ok" text="Compared with the original" /></View>}
+      {lines && <PressableFeedback onPress={() => setOpen(!open)} accessibilityRole="button" className="min-h-11 justify-center self-start"><Text className="font-bold text-[15px] text-wine">{open ? 'Hide it' : 'Show it line by line'}</Text></PressableFeedback>}
+      {open && lines?.map((l, i) => (
+        <View key={i} className="gap-1 border-b border-rule py-3">
+          <Text selectable {...({ lang: doc.language } as object)} className="font-normal text-[17px] leading-[28px] text-ink" style={{ writingDirection: 'rtl', textAlign: 'right' }}>{l.original}</Text>
+          <Text selectable className="text-start font-normal text-[15px] leading-[21px] text-ink-2">{l.english}</Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
 /** IN3: one thing Usra found, with the exact words it came from. Can be corrected or left out. */
 function FindingCard({ finding, edit, onChange, today, documentDate, voice, tried }: { tried: boolean;
   voice: boolean; finding: Finding; edit: Edit; onChange: (e: Edit) => void; today: string; documentDate: string | null;
@@ -117,9 +141,11 @@ function FindingCard({ finding, edit, onChange, today, documentDate, voice, trie
             {finding.flags.includes('low_confidence') && <Tag tone="wait" text={voice ? 'Not clear' : 'Hard to read'} />}
             {finding.flags.includes('in_the_past') && <Tag tone="soft" text="Already happened: record only" />}
           </View>
-          <Text className="mt-2 text-start font-normal text-[13.5px] italic leading-[19px] text-ink-2">
-            {voice ? 'You said' : 'From the document'}{finding.page > 1 ? `, page ${finding.page}` : ''}: “{finding.quote}”
+          <Text className={`mt-2 text-start font-normal text-[13.5px] leading-[19px] text-ink-2 ${finding.quoteEnglish ? '' : 'italic'}`}>
+            {/* The isolate marks (U+2067, U+2069) keep the quotation marks on the right sides of Arabic text. */}
+            {voice ? 'You said' : 'From the document'}{finding.page > 1 ? `, page ${finding.page}` : ''}: {finding.quoteEnglish ? `\u2067“${finding.quote}”\u2069` : `“${finding.quote}”`}
           </Text>
+          {finding.quoteEnglish && <Text className="text-start font-normal text-[13.5px] leading-[19px] text-ink-2">In English: “{finding.quoteEnglish}”</Text>}
         </View>
       </View>
       {editing ? (
@@ -176,9 +202,12 @@ function Review({ doc }: { doc: InboxDetail }) {
   const kept = pending.filter((f) => edits[f.id]?.keep);
   const toCalendar = kept.filter((f) => goesToCalendar.has(f.kind) && ((edits[f.id].date && edits[f.id].date >= today) || (f.flags.includes('recommended') && f.due_within_days)));
   const invalid = Object.values(edits).some((e) => !validDate(e.date) || !validTime(e.time) || !e.label.trim());
+  const foreign = doc.language !== 'en' && !!doc.translation && !doc.translationChecked;
+  const [compared, setCompared] = useState(false);
   const file = useMutation({
     mutationFn: () => api<{ facts: number; events: number }>(`/inbox/${doc.id}/file`, {
       body: {
+        translationChecked: compared,
         choices: pending.map((f) => {
           const e = edits[f.id];
           return { id: f.id, keep: e.keep, label: e.label.trim(), date: e.date || null, time: e.time || null, place: e.place.trim() || null, details: e.details.trim() || null };
@@ -193,7 +222,7 @@ function Review({ doc }: { doc: InboxDetail }) {
     <ActionButton
       busy={file.isPending}
       label={file.isPending ? 'Filing…' : kept.length === 0 ? `File the ${voice ? 'note' : 'document'} only` : `File ${kept.length === 1 ? 'it' : `these ${kept.length}`}`}
-      onPress={() => { setTried(true); if (!invalid) file.mutate(); }}
+      onPress={() => { setTried(true); if (!invalid && (!foreign || compared)) file.mutate(); }}
     />
   );
   return (
@@ -216,6 +245,8 @@ function Review({ doc }: { doc: InboxDetail }) {
             </Text>
           </View>
         )}
+        {foreign && <CheckRow on={compared} title="I compared the English with the Arabic" note="Or someone who reads Arabic did" onPress={() => setCompared(!compared)} />}
+        {tried && foreign && !compared && <InlineError error="Compare the two first, then tick the box." />}
         <InlineError error={file.error} />
       </View>
       <View className="px-5 pt-6">{footer}</View>
@@ -292,6 +323,7 @@ function DocumentScreen({ doc, again, emergency }: { doc: InboxDetail; again: bo
       )}
 
       <View className="px-5 pt-5"><Original doc={doc} /></View>
+      {doc.state !== 'reading' && doc.state !== 'problem' && <Translation doc={doc} />}
 
       {doc.state === 'reading' && (
         <View accessibilityLiveRegion="polite" className="flex-row items-center gap-2.5 px-5 pt-6">

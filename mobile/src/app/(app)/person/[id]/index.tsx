@@ -159,11 +159,13 @@ function PersonRecordScreen({ record }: { record: PersonRecord }) {
             </PressableFeedback>
           </>
         )}
+        {record.canEdit && person.canOpen && <RecordRow title="Fill in a form" note="A school or clinic form, filled from the record" href={{ pathname: '/person/[id]/forms', params: { id: person.id } }} last />}
       </Section>
 
       {record.coverage && (
         <Section title="Insurance card">
           <InsuranceCard personId={person.id} name={person.name} coverage={record.coverage} />
+          {record.canRequest && <View className="pt-2"><RecordRow title="Ask the insurer first" note="Some treatments need approval before the visit" href={{ pathname: '/person/[id]/approval', params: { id: person.id } }} last /></View>}
         </Section>
       )}
 
@@ -178,6 +180,7 @@ function PersonRecordScreen({ record }: { record: PersonRecord }) {
           <View className="pt-2">
             <RecordRow title="Share with a doctor" note="A one-page summary or chosen documents, by QR code or link" href={{ pathname: '/person/[id]/share', params: { id: person.id } }} />
             <RecordRow title="Change who sees it" note="Choose who sees or helps with what, or take it back" href={{ pathname: '/person/[id]/access', params: { id: person.id } }} />
+            {person.relation === 'self' && <RecordRow title="Simple page" note="Answer Usra in large letters, without the app" href={{ pathname: '/person/[id]/simple', params: { id: person.id } }} />}
             <RecordRow title="Activity" note="Who opened the record, and what was shared" href={{ pathname: '/person/[id]/activity', params: { id: person.id } }} last />
           </View>
         )}

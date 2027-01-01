@@ -4,11 +4,12 @@
 // app only ever uses the saved photos.
 import sharp from 'sharp';
 
-import { setPage, type Look } from './layout.ts';
+import { setArabicPage } from './arabic.ts';
+import { FOOT, setPage, type Look } from './layout.ts';
 import { dice, perspective, Sheet, type Point } from './sheet.ts';
 
 type Desk = 'oak' | 'walnut' | 'white' | 'linen' | 'slate';
-type Shot = Look & { desk: Desk; turn: number; lean?: number; folds?: number; light?: number };
+type Shot = Look & { desk: Desk; turn: number; lean?: number; folds?: number; light?: number; arabic?: boolean };
 
 const A4: [number, number] = [1000, 1400];
 /** How each document looks. Keys: src/demo-documents.ts and src/samples.ts. */
@@ -22,6 +23,7 @@ const shots: Record<string, Shot> = {
   'sara-lenses': { size: [1000, 1180], kind: 'letter', accent: '#5b3f8c', logo: 'eye', head: 'center', stamp: 'DEMO|Doha Optics', desk: 'linen', turn: -4, light: 0.6 },
   'layla-allergy': { size: A4, kind: 'letter', accent: '#0f6e84', logo: 'cross', head: 'left', desk: 'walnut', turn: 2.2, folds: 2, light: 0.7 },
   'whose-card': { size: [1000, 640], kind: 'card', accent: '#b0562b', logo: 'cross', head: 'band', paper: '#fffdf7', desk: 'slate', turn: -3, light: 0.3 },
+  'mama-knee-ar': { size: A4, kind: 'letter', accent: '#285e8e', logo: 'cross', head: 'left', arabic: true, desk: 'linen', turn: 2.1, folds: 2, light: 0.7 },
   eyesight: { size: A4, kind: 'letter', accent: '#1c7a6c', logo: 'eye', head: 'left', serif: true, desk: 'oak', turn: 2.4, folds: 2, light: 0.75 },
   pharmacy: { size: [640, 1120], kind: 'receipt', accent: '#2d2d35', logo: 'cross', head: 'center', paper: '#f8f8f6', barcode: true, desk: 'white', turn: -3.6, light: 0.3 },
   visit_summary: { size: A4, kind: 'letter', accent: '#3a7d44', logo: 'leaf', head: 'left', signature: true, stamp: 'DEMO|Al Nakheel|Paediatrics', desk: 'walnut', turn: -2.6, folds: 1, light: 0.3 },
@@ -97,8 +99,11 @@ async function take(key: string, text: string, shot: Shot) {
   }
   const room = h * (shot.kind === 'letter' ? 0.8 : 0.77);
   let grow = 1.5;
+  if (shot.arabic) setArabicPage(sheet, text, shot.accent, FOOT);
+  else {
   while (grow > 0.8 && setPage(new Sheet(w, h, sheet.map), text, shot, key, grow) > room) grow -= 0.05;
   if (setPage(sheet, text, shot, key, grow) > h - 60) throw new Error(`${key}: the text runs off the page`);
+  }
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><defs>
     <filter id="b6" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="5"/></filter>
     <filter id="b30" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="26"/></filter>

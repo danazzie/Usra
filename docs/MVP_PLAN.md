@@ -69,6 +69,25 @@ Limits:
 - A driver's pass never says what the visit is for, but the name of the place can give a hint.
 - The summary repeats what the family recorded. It adds no interpretation, and leaves out the insurance card.
 
+## Six agent stories added, 1 January 2027
+
+Migration `0014_agent_stories.sql`. Insurers, clinics and pharmacies are simulated. Tests: `server/test/agent-stories.test.ts`.
+
+| Group | Stories | What works |
+|---|---|---|
+| Insurance | IC5 | Usra prepares a pre-approval request. Asking and sending the doctor's letter each need their own OK. The answer is shown as it came, with what the family pays |
+| Forms | New | A school or clinic form filled from the record, with the source beside each answer. Gaps stay empty. Usra never sends it |
+| Arabic letters | New | Each Arabic line beside its English. Nothing is filed until someone confirms they compared them |
+| Repeat orders | AP8 | One OK covers later orders of the same pack up to a price limit. Anything outside it is asked again |
+| Operators | OP1, OP2 | A person at Usra takes on a stuck task and sees only what it shares. They can suggest and reply, never approve. Seeing the private values needs a reason, ends by itself, and shows in the family's activity |
+| Simple approvals | PR6 | A page with one question about that person, in large text. A yes is asked twice |
+
+Limits:
+
+- The Arabic letter in the demo is a prepared example. Reading a real Arabic letter with Claude has not been tested, and an Arabic reader has not yet checked the demo's wording.
+- Anyone who has a simple page's link can answer for that person until it is turned off or 90 days pass.
+- The two forms are made for the demo; they are not a real school's or clinic's.
+
 ## Decisions still open
 
 1. **Vaccine and check-up guidance (milestone 6). Decided:** the database shows guidance only once a named person has approved it. For the competition we use demo guidance taken from Qatar's published schedule, marked in the app as "Demo: not yet reviewed by a clinician". Real families get guidance only after a clinician signs it off.

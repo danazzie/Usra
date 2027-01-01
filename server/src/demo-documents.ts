@@ -1,4 +1,4 @@
-// The demo family's documents (FICTIONAL): seven already filed and two waiting in the Inbox, so a
+// The demo family's documents (FICTIONAL): seven already filed and the rest waiting in the Inbox, so a
 // visitor has something to open, search and ask about. Written by hand in the shape Claude's reading
 // has, so no Claude call is needed. Added once by src/migrate.ts or scripts/db.sh, and again by the
 // nightly refresh (src/demo-refresh.ts). Each is a saved photo, db/seed/photos/<key>.jpg, so its dates are
@@ -28,9 +28,43 @@ type DemoDocument = {
   key: string; who: keyof typeof person | null; state: 'filed' | 'needs_review' | 'needs_owner';
   title: string; filename: string; field: string; date: string; summary: string;
   text: string; found: Found[];
+  /** For a letter in another language: each line of the text, next to plain English. */
+  language?: string; english?: string[];
 };
+/** Each line that has words, next to its English. */
+export const pairsOf = (d: DemoDocument) => (d.english ? d.text.split('\n').filter(Boolean).map((original, i) => ({ original, english: d.english![i] })) : null);
 
 export const demoDocuments: DemoDocument[] = [
+    {
+      // The Arabic here still needs checking by someone who reads it well.
+      key: 'mama-knee-ar', who: 'mama', state: 'needs_review', title: 'Referral letter, Corniche Bone and Joint Clinic', filename: 'Knee letter.jpg',
+      field: 'general', date: '2026-12-30', summary: 'A letter in Arabic asking for an MRI scan of the right knee for Huda A., and the date of her next visit.', language: 'ar',
+      text: `عيادة الكورنيش للعظام والمفاصل (DEMO)
+خطاب تحويل
+
+المريضة: هدى أ.
+التاريخ: 30 ديسمبر 2026
+الطبيب: د. سالم حداد
+
+راجعتنا السيدة هدى بسبب ألم مستمر في الركبة اليمنى منذ ستة أشهر.
+أطلب إجراء تصوير بالرنين المغناطيسي للركبة اليمنى خلال أربعة أسابيع.
+يحتاج هذا الفحص إلى موافقة مسبقة من شركة التأمين.
+الموعد القادم في العيادة: الثلاثاء 16 مارس 2027، الساعة 10:30 صباحاً.
+يرجى إحضار صور الأشعة السابقة والبطاقة الشخصية وبطاقة التأمين.`,
+      english: [
+        'Corniche Bone and Joint Clinic (DEMO)', 'Referral letter', 'Patient: Huda A.', 'Date: 30 December 2026', 'Doctor: Dr. Salem Haddad',
+        'Mrs. Huda came to see us because of ongoing pain in her right knee for six months.',
+        'I am asking for an MRI scan of the right knee within four weeks.',
+        'This test needs approval from the insurance company first.',
+        'Next appointment at the clinic: Tuesday 16 March 2027, at 10:30 am.',
+        'Please bring earlier X-rays, the ID card and the insurance card.',
+      ],
+      found: [
+        { kind: 'referral', label: 'MRI of the right knee', details: 'Needs the insurer’s approval first.', quote: 'أطلب إجراء تصوير بالرنين المغناطيسي للركبة اليمنى خلال أربعة أسابيع.', recommendedWithin: 28 },
+        { kind: 'appointment', label: 'Bone and joint clinic visit', date: '2027-03-16', time: '10:30', place: 'Corniche Bone and Joint Clinic (demo)', quote: 'الموعد القادم في العيادة: الثلاثاء 16 مارس 2027، الساعة 10:30 صباحاً.' },
+        { kind: 'instruction', label: 'Bring earlier X-rays, ID card and insurance card', quote: 'يرجى إحضار صور الأشعة السابقة والبطاقة الشخصية وبطاقة التأمين.' },
+      ],
+    },
     {
       key: 'mama-lab', who: 'mama', state: 'filed', title: 'Lab report, Corniche Medical Laboratory', filename: 'Lab report.jpg',
       field: 'general', date: '2026-12-12', summary: 'Blood test results for Huda A.: blood count, thyroid and vitamin B12.',
@@ -237,6 +271,9 @@ Please arrive 10 minutes early and bring your ID and insurance card.`,
     },
 ];
 
+/** Added after the first ones, for databases that have those already. Each name is a marker in schema_migrations. */
+export const laterDocuments: [string, string[]][] = [['seed_documents_arabic', ['mama-knee-ar']]];
+
 /** The same id every night for the same document, in the version 4 format the API checks for. */
 const demoId = (name: string) => {
   const h = createHash('md5').update(`document:${name}`).digest('hex');
@@ -249,20 +286,21 @@ const inDatabase = (db: ClientBase) => async (objectKey: string, data: Buffer) =
 };
 
 /** db: a connection as the database owner, inside a transaction that the caller commits. */
-export async function addDemoDocuments(db: ClientBase, save: (objectKey: string, data: Buffer) => Promise<void> = inDatabase(db)) {
+export async function addDemoDocuments(db: ClientBase, save: (objectKey: string, data: Buffer) => Promise<void> = inDatabase(db), only?: string[]) {
   // Adding a document counts towards the family's plan, which needs to know who is asking.
   await db.query(`SELECT set_config('app.user_id', $1, true)`, [SARA]);
-  for (const d of demoDocuments) {
+  for (const d of demoDocuments.filter((x) => !only || only.includes(x.key))) {
     const id = demoId(d.key), personId = d.who && person[d.who];
     const objectKey = `${HH}/${id}.jpg`, data = await demoPhoto(d.key);
     const documentDate = d.date, filed = d.state === 'filed';
+    if ((await db.query(`SELECT 1 FROM usra.inbox_items WHERE id = $1`, [id])).rowCount) continue;   // added already
     await save(objectKey, data);
     // Newest first in the Inbox; "added" the morning after the letter's date, or now.
     await db.query(
       `INSERT INTO usra.inbox_items (id, household_id, person_id, uploaded_by_user_id, source_channel, object_key, content_type, byte_size,
-                                     content_sha256, original_filename, status, status_reason, title, medical_field, document_date, created_at)
-       VALUES ($1, $2, $3, $4, 'app_upload', $5, 'image/jpeg', $6, $7, $8, $9, $10, $11, $12, $13::date, least(now(), $13::date + interval '1 day 9 hours'))`,
-      [id, HH, personId, SARA, objectKey, data.length, createHash('sha256').update(data).digest(), d.filename, d.state, d.summary, d.title, d.field, documentDate]);
+                                     content_sha256, original_filename, status, status_reason, title, medical_field, document_date, created_at, language, translation)
+       VALUES ($1, $2, $3, $4, 'app_upload', $5, 'image/jpeg', $6, $7, $8, $9, $10, $11, $12, $13::date, least(now(), $13::date + interval '1 day 9 hours'), $14, $15)`,
+      [id, HH, personId, SARA, objectKey, data.length, createHash('sha256').update(data).digest(), d.filename, d.state, d.summary, d.title, d.field, documentDate, d.language ?? 'en', d.english ? JSON.stringify(pairsOf(d)) : null]);
     for (const [i, f] of d.found.entries()) {
       const itemId = demoId(`${d.key}:${i}`);
       const payload = { label: f.label, date: f.date ?? null, time: f.time ?? null, end_time: null, place: f.place ?? null, details: f.details ?? null, due_within_days: f.recommendedWithin ?? null };
@@ -280,7 +318,7 @@ export async function addDemoDocuments(db: ClientBase, save: (objectKey: string,
     }
     // For search. Without vectors, as on Vercel: `npm run rag:backfill` adds them on the Mac.
     const reading = { title: d.title, summary: d.summary, document_date: documentDate, items: [] };
-    for (const [i, c] of chunksFor([{ page: 1, text: d.text }], reading).entries()) {
+    for (const [i, c] of chunksFor([{ page: 1, text: [d.text, ...(d.english ?? [])].join('\n') }], reading).entries()) {
       await db.query(`INSERT INTO usra.document_chunks (household_id, inbox_item_id, person_id, chunk_index, page, content) VALUES ($1, $2, $3, $4, $5, $6)`,
         [HH, id, personId, i, c.page, c.text]);
     }
