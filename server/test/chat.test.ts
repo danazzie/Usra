@@ -84,3 +84,14 @@ test('US6: what Usra is keeping an eye on', async () => {
   assert.ok(!items.some((i: any) => i.group === 'watching' && /Amlodipine/.test(i.title)));
   assert.ok(items.every((i: any) => !/\d{4}-\d{2}-\d{2}/.test(i.note)), 'dates are written for people');
 });
+
+test('dates reach Claude with their weekday, and a wrong one in the reply is corrected', async () => {
+  let record = '';
+  const out = await sendMessage(SARA, 'When are Layla’s vaccines?', true, async (r): Promise<Reply> => {
+    record = r;
+    return { kind: 'answer', refer_to: null, text: 'From Saturday 24 January 2027.', sources: [], open: null };
+  });
+  assert.equal(out.message.text, 'From Sunday 24 January 2027.');
+  assert.match(record, /Today is (Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day \d/);
+  assert.doesNotMatch(record.replace(/"[^"]*"/g, ''), /\b\d{4}-\d{2}-\d{2}\b/, 'no bare date is left for Claude to work out');
+});

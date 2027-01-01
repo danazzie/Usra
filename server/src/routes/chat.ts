@@ -5,7 +5,7 @@ import { traceStep } from '../tracing.ts';
 import { askClaude, ChatError, emergencyReply, isEmergency, passagesFor, recordFor, SYSTEM, type Entry, type Reply } from '../agents/concierge.ts';
 import type { AuthEnv } from '../auth.ts';
 import { asUser, type Db } from '../db.ts';
-import { addDays } from '../dates.ts';
+import { addDays, fixWeekdays } from '../dates.ts';
 import { bad } from '../errors.ts';
 import { chatModel, demoNotice, holdFor, limitText } from '../live-chat.ts';
 import { can, listPeople } from '../people.ts';
@@ -111,6 +111,7 @@ const sendMessageRun = async (userId: string, text: string, fresh: boolean, ask 
       model = wanted;
     }
     if (reply.kind === 'emergency') reply = emergencyReply();
+    reply = { ...reply, text: fixWeekdays(reply.text, localDate(new Date(), 'Asia/Qatar')) };
   }
   const refs = checkReply(reply, entries);
 
