@@ -16,18 +16,20 @@ cd server && npm run evals -- chat|docs|all [options]
 | `--chat-effort`, `--reader-effort`, `--model`, `--judge-model` | Settings for A/B experiments |
 
 - **Where results go:** LangSmith experiments (datasets `usra-chat-golden` and `usra-documents-golden`, AWS US region) and `server/evals/results/*.json`.
-- **Chat setup:** chat cases run against `usra_eval`, a scratch copy of the database rebuilt from the seed on every run. The demo is never touched.
+- **Chat setup:** chat cases run against `usra_eval`, a scratch copy of the database rebuilt from the seed on every run. The demo is never touched. It leaves out `db/seed/demo_more.sql` (Layla and the fuller histories), so scores stay comparable with saved runs.
 
 ## Keeping the cost down
 
 - **Saved answers.** Every Claude answer is saved in `server/evals/cache/`, keyed by the exact request. Rerunning an unchanged case costs nothing, and `--replay` guarantees it. Changing a scoring rule or adding a metric never needs Claude again.
   - The chat record contains today's date, so saved chat answers only match on the same day. On another day, use `--from` to rescore saved chat outputs.
 - **Prompt caching** in the app and the judge.
-  - The chat's rules and the family record (4,266 tokens) are cached for 5 minutes. A second question reads them at a tenth of the price: $0.001 instead of $0.017 of input.
+  - The chat's rules and the family record (4,266 tokens) are cached for 5 minutes. A second question reads them at a twentieth of the price: $0.001 instead of $0.017 of input.
   - The document reader caches its rules.
   - The judge caches the record, which is the same for every question one person asks.
 - **Fake mode for building:** `USRA_FAKE_CLAUDE=1` in `server/.env` makes the app return a canned answer and reading without calling Claude.
 - **A budget cap on every eval run**, and a cost estimate printed before it starts.
+
+What each task costs: [COSTS.md](COSTS.md).
 
 ## Golden datasets (81 cases)
 

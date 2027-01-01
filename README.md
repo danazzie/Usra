@@ -13,6 +13,7 @@
 | [`docs/MVP_PLAN.md`](docs/MVP_PLAN.md) · [`docs/DEMO.md`](docs/DEMO.md) | The MVP build plan, and the run-through for showing it |
 | [`db/`](db/SCHEMA.md) | Database schema, migrations and tests (PostgreSQL) |
 | [`EVALS.md`](EVALS.md) | Golden datasets, metrics and experiments (chat, document reading, retrieval) |
+| [`COSTS.md`](COSTS.md) | Claude tokens and cost per task, and how to measure them again |
 | [`skills/usra-family-health/`](skills/usra-family-health/SKILL.md) | A Skill: how an AI assistant should use Usra's MCP tools, safely |
 | `design/stitch/` | Screens exported from Google Stitch, for reference |
 

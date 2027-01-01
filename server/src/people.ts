@@ -33,9 +33,10 @@ export async function listPeople(db: Db, userId: string): Promise<Person[]> {
   return rows.map((r) => {
     const relation: Relation = r.is_self ? 'self' : r.is_managed ? 'managed' : r.scopes ? 'shared' : 'member';
     const age = r.date_of_birth ? ageOn(new Date(r.date_of_birth), new Date()) : null;
+    const ageText = age === 0 ? monthsOld(new Date(r.date_of_birth), new Date()) : age;   // "11 months", not "0"
     const scopes: string[] = relation === 'self' || relation === 'managed' ? ['all'] : (r.scopes ?? []);
     const rel = r.relationship && r.relationship !== 'self' ? r.relationship : null;
-    const label = relation === 'self' ? 'You' : rel ? `Your ${rel}${r.is_minor && age !== null ? `, ${age}` : ''}` : 'In your family';
+    const label = relation === 'self' ? 'You' : rel ? `Your ${rel}${r.is_minor && ageText !== null ? `, ${ageText}` : ''}` : 'In your family';
     return {
       id: r.id, name: r.display_name, relationship: rel, relation, label, age, isMinor: r.is_minor,
       canOpen: relation !== 'member' && (scopes.includes('all') || scopes.includes('view_passport')),
@@ -49,6 +50,12 @@ export function ageOn(birth: Date, day: Date) {
   const m = day.getMonth() - birth.getMonth();
   if (m < 0 || (m === 0 && day.getDate() < birth.getDate())) age--;
   return age;
+}
+
+/** For a baby under one: "11 months". */
+export function monthsOld(birth: Date, day: Date) {
+  const months = (day.getFullYear() - birth.getFullYear()) * 12 + day.getMonth() - birth.getMonth() - (day.getDate() < birth.getDate() ? 1 : 0);
+  return months < 1 ? 'under 1 month' : `${months} ${months === 1 ? 'month' : 'months'}`;
 }
 
 export const can = (person: Person | undefined, scope: string) =>

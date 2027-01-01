@@ -19,4 +19,6 @@ export const personColors = {
   sara: { fill: '#F3D9E2', dot: '#E2A9BC' },
   omar: { fill: '#F3D6C5', dot: '#D79D7D' },
   mama: { fill: '#DFE5CD', dot: '#A9B486' },
+  /** Anyone without a portrait: shown by their initial. */
+  other: { fill: '#DCDFF0', dot: '#9AA3CC' },
 } as const;

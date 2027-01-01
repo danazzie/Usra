@@ -44,6 +44,10 @@ after(async () => {
   for (const t of Object.values(tokens)) await admin.query(`DELETE FROM usra.sessions WHERE token_sha256 = $1`, [createHash('sha256').update(t).digest()]);
   await admin.end();
   reset();
+  // demo_actions.sql clears every task and delivery; put the later entries back.
+  execFileSync('bash', [new URL('../../scripts/db.sh', import.meta.url).pathname, 'psql'], {
+    input: readFileSync(new URL('../../db/seed/demo_more.sql', import.meta.url)), stdio: ['pipe', 'ignore', 'inherit'],
+  });
 });
 
 test('BK2–BK4, AP1–AP2: compare dentists, approve the exact booking, and it lands in the calendar', async () => {

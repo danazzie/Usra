@@ -152,7 +152,7 @@ async function readDocumentRun(inboxItemId: string, userId: string, read: typeof
       timezone: (await db.query(`SELECT timezone FROM usra.households WHERE id = $1`, [item.household_id])).rows[0]?.timezone ?? 'Asia/Qatar',
     }));
     const today = localDate(new Date(), timezone);
-    const family = people.map((p) => `- id ${p.id}: ${p.name} (${p.label}${p.age !== null ? `, age ${p.age}` : ''})`).join('\n');
+    const family = people.map((p) => `- id ${p.id}: ${p.name} (${p.label}${p.age ? `, age ${p.age}` : ''})`).join('\n');
     const context = `Today is ${today} (${timezone}).\nThe family:\n${family}\n\nRead the document above.`;
 
     let reading: Reading;

@@ -7,7 +7,7 @@ import { portraits } from '@/components/art';
 import { personColors } from '@/theme/colors';
 
 type Slot = keyof typeof personColors;
-export type Look = { fill: string; dot: string; portrait: number };
+export type Look = { fill: string; dot: string; /** null: show the person's initial. */ portrait: number | null };
 
 type People = {
   me: Me;
@@ -24,7 +24,8 @@ const PeopleContext = createContext<People | null>(null);
 
 /**
  * Each person keeps one colour and portrait everywhere: you first, then
- * children, then the adults who share with you.
+ * children, then the adults who share with you. There are three portraits; anyone
+ * after that gets their initial, so two people never share a face.
  * The old demo keys ('sara', 'omar', 'mama') still resolve to the seeded family
  * while screens move over to real data.
  */
@@ -33,11 +34,11 @@ export function PeopleProvider({ me, children }: { me: Me; children: ReactNode }
     const list = me.people;
     const self = list.find((p) => p.relation === 'self');
     const slots = new Map<string, Slot>();
-    const adultSlots: Slot[] = ['mama', 'omar', 'sara'];
-    const childSlots: Slot[] = ['omar', 'mama', 'sara'];
+    const adultSlots: Slot[] = ['mama', 'other'];
+    const childSlots: Slot[] = ['omar', 'other'];
     let adults = 0, children = 0;
     for (const p of list) {
-      slots.set(p.id, p.relation === 'self' ? 'sara' : p.isMinor ? childSlots[children++ % 3] : adultSlots[adults++ % 3]);
+      slots.set(p.id, p.relation === 'self' ? 'sara' : p.isMinor ? childSlots[Math.min(children++, 1)] : adultSlots[Math.min(adults++, 1)]);
     }
     const demo: Record<string, string | undefined> = {
       sara: self?.id,
@@ -50,8 +51,8 @@ export function PeopleProvider({ me, children }: { me: Me; children: ReactNode }
       me, list, self, get,
       name: (id) => get(id)?.name ?? 'Someone',
       look: (id) => {
-        const slot = slots.get(resolve(id)) ?? 'mama';
-        return { ...personColors[slot], portrait: portraits[slot] };
+        const slot = slots.get(resolve(id)) ?? 'other';
+        return { ...personColors[slot], portrait: slot === 'other' ? null : portraits[slot] };
       },
       same: (a, b) => resolve(a) === resolve(b),
       timezone: me.household?.timezone ?? 'Asia/Qatar',

@@ -33,7 +33,7 @@ export const Reply = z.object({
 });
 export type Reply = z.infer<typeof Reply>;
 
-const SYSTEM = `You are Usra, a family health concierge app in Qatar. You help a parent or carer find what is in their family's own record: appointments, documents, medicines and supplies, vaccinations, results and insurance.
+export const SYSTEM = `You are Usra, a family health concierge app in Qatar. You help a parent or carer find what is in their family's own record: appointments, documents, medicines and supplies, vaccinations, results and insurance.
 
 Rules, in order:
 1. If anyone may be in danger now, kind = "emergency": tell them to call ${EMERGENCY_NUMBER} now. Nothing else.
@@ -70,7 +70,7 @@ async function recordForRun(db: Db, userId: string): Promise<{ entries: Entry[];
   const add = (prefix: string, e: Omit<Entry, 'key'>) => entries.push({ key: `${prefix}${entries.filter((x) => x.key.startsWith(prefix)).length + 1}`, ...e });
 
   people.forEach((p) => add('P', { type: 'person', id: p.id, personId: p.id, label: `${p.name}’s record`,
-    text: `${p.name}: ${p.label}${p.age !== null ? `, age ${p.age}` : ''}${p.relation === 'self' ? ' (the person asking)' : ''}` }));
+    text: `${p.name}: ${p.label}${p.age ? `, age ${p.age}` : ''}${p.relation === 'self' ? ' (the person asking)' : ''}` }));
 
   const viewable = people.filter((p) => can(p, 'view_passport')).map((p) => p.id);
   const facts = (await db.query(
