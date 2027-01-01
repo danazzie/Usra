@@ -26,7 +26,7 @@ export function OwnerChips({ value, onChange, options = [...personIds, 'family']
             key={owner}
             onPress={() => onChange(owner)}
             accessibilityRole="radio"
-            accessibilityState={{ checked: selected }}
+            aria-checked={selected}
             className={`min-h-11 flex-row items-center gap-2 rounded-full pe-4 ${owner === 'family' ? 'ps-4' : 'ps-2'} ${selected ? 'bg-wine' : 'bg-soft'}`}
           >
             {owner !== 'family' && (

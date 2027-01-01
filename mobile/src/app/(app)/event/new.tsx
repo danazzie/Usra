@@ -20,13 +20,14 @@ export default function NewEventScreen() {
   return (
     <PushedScreen onClose={close}>
       <Title note="For something you already booked yourself. Usra doesn’t contact anyone.">Add to the calendar</Title>
-      <View accessibilityRole="radiogroup" accessibilityLabel="Who is it for?" className="flex-row flex-wrap gap-2 px-5 pt-5">
+      <Text className="px-5 pt-5 text-start font-semibold text-[14px] text-ink-2">Who is it for?</Text>
+      <View accessibilityRole="radiogroup" accessibilityLabel="Who is it for?" className="flex-row flex-wrap gap-2 px-5 pt-1.5">
         {people.map((p) => (
           <PressableFeedback
             key={p.id}
             onPress={() => setWho(p.id)}
             accessibilityRole="radio"
-            accessibilityState={{ checked: p.id === who }}
+            aria-checked={p.id === who}
             className={`min-h-11 flex-row items-center gap-2 rounded-full pe-4 ps-1.5 ${p.id === who ? 'bg-wine' : 'bg-soft'}`}
           >
             <Avatar who={p.id} size={32} />

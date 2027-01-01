@@ -19,16 +19,18 @@ export function Welcome() {
     mutationFn: () => api('/me/setup', { body: { name } }),
     onSuccess: () => client.invalidateQueries({ queryKey: ['me'] }),
   });
+  const [tried, setTried] = useState(false);
+  const submit = () => { setTried(true); if (name.trim() && !save.isPending) save.mutate(); };
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} className="flex-1 bg-white">
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingTop: top + 48, paddingHorizontal: 20 }}>
         <Text accessibilityRole="header" className="mb-2 text-start font-display text-[30px] leading-[36px] text-ink">Welcome to Usra</Text>
         <Text className="mb-8 text-start font-normal text-base leading-[22px] text-ink-2">What should we call you? You can add your family later.</Text>
-        <TextField label="Your name" value={name} onChangeText={setName} autoFocus autoComplete="name" returnKeyType="done" onSubmitEditing={() => save.mutate()} />
+        <TextField label="Your name" value={name} onChangeText={setName} autoFocus autoComplete="name" returnKeyType="done" onSubmitEditing={submit} error={tried && !name.trim() ? 'Write your name.' : null} />
         <InlineError error={save.error} />
         <View className="mt-6 flex-row gap-2.5">
           <ActionButton quiet label="Sign out" onPress={signOut} />
-          <ActionButton label={save.isPending ? 'Saving…' : 'Continue'} onPress={() => name.trim() && !save.isPending && save.mutate()} />
+          <ActionButton label={save.isPending ? 'Saving…' : 'Continue'} busy={save.isPending} onPress={submit} />
         </View>
       </ScrollView>
     </KeyboardAvoidingView>

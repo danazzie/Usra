@@ -11,9 +11,12 @@ import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { HeroUINativeProvider } from 'heroui-native';
 import { useEffect } from 'react';
+import { View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { SessionProvider, useSession } from '@/state/session';
+import { colors } from '@/theme/colors';
+import '@/theme/web';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -48,14 +51,19 @@ export default function RootLayout() {
 function RootNavigator() {
   const { status } = useSession();
   if (status === 'loading') return null;
+  // On a laptop the app stays one readable column instead of stretching across the window.
   return (
-    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: '#FFFFFF' } }}>
-      <Stack.Protected guard={status === 'signedIn'}>
-        <Stack.Screen name="(app)" />
-      </Stack.Protected>
-      <Stack.Protected guard={status === 'signedOut'}>
-        <Stack.Screen name="sign-in" />
-      </Stack.Protected>
-    </Stack>
+    <View style={{ flex: 1, alignItems: 'center', backgroundColor: colors.artBackground }}>
+      <View style={{ flex: 1, width: '100%', maxWidth: 640, backgroundColor: colors.white }}>
+        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: '#FFFFFF' } }}>
+          <Stack.Protected guard={status === 'signedIn'}>
+            <Stack.Screen name="(app)" />
+          </Stack.Protected>
+          <Stack.Protected guard={status === 'signedOut'}>
+            <Stack.Screen name="sign-in" />
+          </Stack.Protected>
+        </Stack>
+      </View>
+    </View>
   );
 }

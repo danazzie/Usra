@@ -19,7 +19,7 @@ function TimelineRow({ item, isLast, onOpen }: { item: TimelineItem; isLast: boo
     <>
       <Text className="text-start font-semibold text-[12.5px] text-ink-3">{item.meta}</Text>
       <Text
-        className={`mt-px text-start font-bold text-base leading-[21px] ${item.done ? 'text-ink-3 line-through' : 'text-ink'}`}
+        className={`mt-px text-start font-bold text-base leading-[21px] ${item.done ? 'text-ink-2' : 'text-ink'}`}
       >
         {item.title}
       </Text>
@@ -33,7 +33,7 @@ function TimelineRow({ item, isLast, onOpen }: { item: TimelineItem; isLast: boo
 
   return (
     <View className="flex-row gap-2">
-      <Text className="w-11 pt-[13px] text-start font-semibold text-[12.5px] text-ink-3">{item.time}</Text>
+      <Text className="w-[58px] pt-[13px] text-start font-semibold text-[12.5px] text-ink-3">{item.time}</Text>
 
       <View className="w-12 items-center">
         <View

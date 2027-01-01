@@ -8,10 +8,13 @@ import { familyIllustration } from '@/components/art';
 import { DecisionList } from '@/components/decision-list';
 import { Icon } from '@/components/icons';
 import { Reminders } from '@/components/reminders';
-import { useDecisions } from '@/data/decisions';
+import { ActionButton } from '@/components/screen';
+import { Loading } from '@/components/states';
+import { useDecisions, useTasks } from '@/data/decisions';
 import { useInbox, waiting as waitingDocs } from '@/state/inbox';
 import { clock, useCalendar, usePeople, useToday, useWeekView } from '@/state/people';
 import { colors } from '@/theme/colors';
+import { section } from '@/theme/web';
 
 /** The Briefing: does anything need me, and is everyone all right? */
 export default function TodayScreen() {
@@ -24,6 +27,10 @@ export default function TodayScreen() {
   const calendar = useCalendar(today, today);
 
   const decisions = useDecisions();
+  const tasks = useTasks();
+  // Never say "nothing needs you" before it is known to be true.
+  const unknown = !tasks.data || !inbox.data;
+  const failed = unknown && (tasks.isError || inbox.isError);
   const todays = calendar.data ?? [];
   const upcoming = todays.filter((i) => !i.past).map((i) => ({
     id: i.id, when: i.time ? clock(i.time) : 'Today', text: `${i.title} · ${name(i.personId)}`,
@@ -45,13 +52,21 @@ export default function TodayScreen() {
         <View className="px-5">
           <Text className="mb-1 text-start font-normal text-base text-ink-2">{greeting}, {me.user.name ?? 'there'}</Text>
           <Text accessibilityRole="header" className="text-start font-display text-[30px] leading-[36px] tracking-[-0.3px] text-ink">
-            {decisions.length === 0
+            {failed && decisions.length === 0 ? 'Usra can’t check right now'
+              : unknown && decisions.length === 0 ? 'Checking what needs you…'
+              : decisions.length === 0
               ? questions > 0 ? 'Nothing needs your OK' : 'Nothing needs you today'
               : `${decisions.length} ${decisions.length === 1 ? 'thing needs' : 'things need'} your OK`}
           </Text>
         </View>
 
-        {decisions.length > 0 ? (
+        {failed && (
+          <View className="gap-3 px-5 pt-3">
+            <Text accessibilityLiveRegion="polite" className="text-start font-normal text-base leading-[23px] text-ink-2">Something may be waiting for you that isn’t shown here. {(tasks.error ?? inbox.error)?.message}</Text>
+            <View className="flex-row"><ActionButton label="Try again" onPress={() => { void tasks.refetch(); void inbox.refetch(); void calendar.refetch(); }} /></View>
+          </View>
+        )}
+        {unknown && !failed && decisions.length === 0 ? <Loading /> : failed && decisions.length === 0 ? null : decisions.length > 0 ? (
           <DecisionList decisions={decisions} onReview={(href) => router.push(href)} />
         ) : (
           <Image
@@ -78,7 +93,7 @@ export default function TodayScreen() {
 
         {upcoming.length > 0 && (
           <View className="px-5 pt-8">
-            <Text accessibilityRole="header" className="mb-1 text-start font-bold text-[17px] text-ink">Next today</Text>
+            <Text accessibilityRole="header" {...section} className="mb-1 text-start font-bold text-[17px] text-ink">Next today</Text>
             {upcoming.map(({ id, when, text }) => (
               <View key={id} accessible accessibilityLabel={`${when}, ${text}`} className="flex-row gap-3 py-2.5">
                 <Text className="w-[78px] text-start font-semibold text-base leading-[22px] text-ink-2">{when}</Text>
@@ -90,8 +105,12 @@ export default function TodayScreen() {
 
         <View className="mx-5 mt-4 flex-row items-center justify-between border-t border-rule pt-2">
           <View className="flex-row items-center gap-2">
-            <Icon name="check" color={colors.okInk} size={18} strokeWidth={2.4} />
-            <Text className="font-normal text-[15px] text-ink-2">{doneCount} {doneCount === 1 ? 'thing' : 'things'} done today</Text>
+            {doneCount > 0 && (
+              <>
+                <Icon name="check" color={colors.okInk} size={18} strokeWidth={2.4} />
+                <Text className="font-normal text-[15px] text-ink-2">{doneCount} {doneCount === 1 ? 'thing' : 'things'} done today</Text>
+              </>
+            )}
           </View>
           <PressableFeedback onPress={openWeek} accessibilityRole="button" className="min-h-11 flex-row items-center gap-1">
             <Text className="font-semibold text-[15px] text-wine">See week</Text>

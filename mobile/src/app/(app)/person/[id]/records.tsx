@@ -6,6 +6,7 @@ import { ActivityIndicator, Text, View } from 'react-native';
 
 import { api } from '@/api/client';
 import type { Facet, RecordItem, RecordSince, RecordsPage, RecordView } from '@/api/types';
+import { DateField } from '@/components/date-field';
 import { Chip, ChipRow } from '@/components/filter-chip';
 import { Icon } from '@/components/icons';
 import { KindBadge, recordGroups, recordKinds } from '@/components/record-kind';
@@ -15,6 +16,7 @@ import { Tag } from '@/components/status';
 import { TextField } from '@/components/text-field';
 import { useToday } from '@/state/people';
 import { colors } from '@/theme/colors';
+import { section } from '@/theme/web';
 
 const viewNames: Record<RecordView, string> = {
   all: 'Everything', vaccinations: 'Vaccination card', visits: 'Appointments and visits', results: 'Results', medicines: 'Medicines', other: 'Other records',
@@ -40,7 +42,7 @@ function Entry({ item, personId, last }: { item: RecordItem; personId: string; l
       <PressableFeedback
         onPress={() => setOpen(!open)}
         accessibilityRole="button"
-        accessibilityState={{ expanded: open }}
+        aria-expanded={open}
         accessibilityHint={open ? 'Hides the details' : 'Shows the details'}
         className="min-h-11 flex-row items-center gap-3"
       >
@@ -58,7 +60,7 @@ function Entry({ item, personId, last }: { item: RecordItem; personId: string; l
             </View>
           )}
         </View>
-        <Icon name="chevron" color={colors.ink3} size={18} />
+        <Icon name={open ? 'up' : 'down'} color={colors.ink3} size={18} />
       </PressableFeedback>
       {open && (
         <View className="gap-2 pb-1 pt-2">
@@ -74,8 +76,8 @@ function Entry({ item, personId, last }: { item: RecordItem; personId: string; l
             <View className="gap-2.5 bg-soft p-3.5" style={{ borderRadius: 14 }}>
               <Text className="text-start font-semibold text-[15px] text-ink">Take this out of the record?{item.source ? ' The document stays.' : ''}</Text>
               <View className="flex-row gap-2.5">
-                <ActionButton label={remove.isPending ? 'Removing…' : 'Take it out'} onPress={() => remove.mutate()} />
                 <ActionButton quiet label="Keep it" onPress={() => setConfirm(false)} />
+                <ActionButton label={remove.isPending ? 'Removing…' : 'Take it out'} onPress={() => remove.mutate()} />
               </View>
               <InlineError error={remove.error} />
             </View>
@@ -90,6 +92,7 @@ function Entry({ item, personId, last }: { item: RecordItem; personId: string; l
   );
 }
 
+const white = { backgroundColor: '#FFFFFF' };
 const addKinds: Partial<Record<RecordView, { kind: string; button: string; what: string }>> = {
   vaccinations: { kind: 'immunisation_record', button: 'Add a vaccination', what: 'Vaccine and dose' },
   results: { kind: 'test_result', button: 'Add a past result', what: 'Test name' },
@@ -108,6 +111,7 @@ function AddForm({ personId, view, onDone }: { personId: string; view: RecordVie
   const [label, setLabel] = useState('');
   const [date, setDate] = useState('');
   const [place, setPlace] = useState('');
+  const [tried, setTried] = useState(false);
   const [resultType, setResultType] = useState('blood_test');
   const validDate = /^\d{4}-\d{2}-\d{2}$/.test(date) && !Number.isNaN(Date.parse(date)) && date <= today;
   const save = useMutation({
@@ -118,19 +122,18 @@ function AddForm({ personId, view, onDone }: { personId: string; view: RecordVie
   });
   return (
     <View className="mx-5 mt-4 gap-3 bg-soft p-4" style={{ borderRadius: 18 }}>
-      <Text accessibilityRole="header" className="text-start font-bold text-[17px] text-ink">{spec.button}</Text>
-      <TextField label={spec.what} value={label} onChangeText={setLabel} maxLength={200} />
-      <TextField label="Date (YYYY-MM-DD)" value={date} onChangeText={setDate} maxLength={10} autoCapitalize="none" placeholder="2024-03-14" />
-      {date.length === 10 && !validDate && <InlineError error="Write a past date like 2024-03-14." />}
-      <TextField label="Where (optional)" value={place} onChangeText={setPlace} maxLength={300} />
+      <Text accessibilityRole="header" {...section} className="text-start font-bold text-[17px] text-ink">{spec.button}</Text>
+      <TextField label={spec.what} value={label} onChangeText={setLabel} maxLength={200} style={white} error={tried && !label.trim() ? 'Write what it was.' : null} />
+      <DateField white label="Date" value={date} onChange={setDate} max={today} error={tried && !validDate ? 'Choose the date.' : null} />
+      <TextField label="Where (optional)" value={place} onChangeText={setPlace} maxLength={300} style={white} />
       {view === 'results' && (
         <View className="flex-row flex-wrap gap-2" accessibilityRole="radiogroup" accessibilityLabel="Type of test">
           {resultChoices.map(([code, name]) => <Chip key={code} label={name} selected={resultType === code} onPress={() => setResultType(code)} />)}
         </View>
       )}
       <View className="flex-row gap-2.5">
-        <ActionButton label={save.isPending ? 'Saving…' : 'Save'} onPress={() => label.trim() && validDate && !save.isPending && save.mutate()} />
         <ActionButton quiet label="Cancel" onPress={onDone} />
+        <ActionButton busy={save.isPending} label={save.isPending ? 'Saving…' : 'Save'} onPress={() => { setTried(true); if (label.trim() && validDate) save.mutate(); }} />
       </View>
       <InlineError error={save.error} />
     </View>
@@ -210,7 +213,7 @@ export default function RecordsScreen() {
       {data.items.length === 0 && <Text className="px-5 pt-3 text-start font-normal text-[15px] leading-[22px] text-ink-2">{empty}</Text>}
       {groups.map((g) => (
         <View key={g.year} className="px-5 pt-4">
-          <Text accessibilityRole="header" className="text-start font-bold text-[15px] text-ink-2">{g.year}</Text>
+          <Text accessibilityRole="header" {...section} className="text-start font-bold text-[15px] text-ink-2">{g.year}</Text>
           {g.items.map((item, i) => <Entry key={item.id} item={item} personId={data.person.id} last={i === g.items.length - 1} />)}
         </View>
       ))}

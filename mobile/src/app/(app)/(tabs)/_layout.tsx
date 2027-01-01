@@ -31,7 +31,7 @@ export default function TabLayout() {
         headerShown: false,
         tabBarActiveTintColor: colors.wine,
         tabBarInactiveTintColor: colors.ink3,
-        tabBarLabelStyle: { fontFamily: 'InstrumentSans_600SemiBold', fontSize: 11.5 },
+        tabBarLabelStyle: { fontFamily: 'InstrumentSans_600SemiBold', fontSize: 12 },
         tabBarStyle: {
           height: 58 + bottomPadding,
           paddingTop: 6,

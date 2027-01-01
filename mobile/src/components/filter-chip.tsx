@@ -10,9 +10,9 @@ export function Chip({ label, selected, onPress, count, icon }: { label: string;
     <PressableFeedback
       onPress={onPress}
       accessibilityRole="radio"
-      accessibilityState={{ checked: selected }}
+      aria-checked={selected}
       accessibilityLabel={count === undefined ? label : `${label}, ${count}`}
-      className={`min-h-10 flex-row items-center justify-center gap-1.5 rounded-full px-4 ${selected ? 'bg-ink' : 'bg-soft'}`}
+      className={`min-h-11 flex-row items-center justify-center gap-1.5 rounded-full px-4 ${selected ? 'bg-ink' : 'bg-soft'}`}
     >
       {icon && <Icon name={icon} color={selected ? colors.white : colors.ink2} size={16} />}
       <Text className={`font-semibold text-[14.5px] ${selected ? 'text-white' : 'text-ink'}`}>{label}</Text>

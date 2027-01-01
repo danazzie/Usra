@@ -17,6 +17,7 @@ import { useInbox } from '@/state/inbox';
 import { addDays, clock, dayLabel, useCalendar, usePeople, useToday } from '@/state/people';
 import { useSession } from '@/state/session';
 import { colors } from '@/theme/colors';
+import { section } from '@/theme/web';
 
 /** Milestone 7: the fictional demo family starts over (Mac only, when the server allows it). */
 function DemoReset() {
@@ -73,6 +74,7 @@ export default function FamilyScreen() {
     const decision = decisions.find((d) => same(d.who, id));
     if (decision) return { needsOk: true, text: decision.topic };
     const next = calendar.data?.find((i) => i.personId === id && !i.past);
+    if (!calendar.data) return { needsOk: false, text: calendar.isError ? 'Usra couldn’t load the calendar' : 'Checking the calendar…' };
     return { needsOk: false, text: next ? `${next.title} · ${dayLabel(next.date, today)}${next.time ? `, ${clock(next.time)}` : ''}` : 'Nothing planned in the next two weeks' };
   };
 
@@ -86,11 +88,9 @@ export default function FamilyScreen() {
             <>
               <Avatar who={person.id} size={56} />
               <View className="flex-1">
-                <Text className="text-start font-bold text-[17px] leading-[22px] text-ink">
-                  {person.name}
-                  <Text className="font-normal text-sm text-ink-2">  {person.label}</Text>
-                </Text>
-                <Text className="mt-0.5 text-start font-normal text-sm leading-5 text-ink-2">{text}</Text>
+                <Text className="text-start font-bold text-[17px] leading-[22px] text-ink">{person.name}</Text>
+                <Text className="text-start font-normal text-sm leading-5 text-ink-2">{person.label}</Text>
+                <Text className="mt-1 text-start font-semibold text-[15px] leading-[21px] text-ink">{text}</Text>
                 {needsOk && <View className="mt-1.5 flex-row"><Tag tone="need" text="Needs your OK" /></View>}
               </View>
               {person.canOpen && <Icon name="chevron" color={colors.ink3} size={18} />}
@@ -115,7 +115,7 @@ export default function FamilyScreen() {
 
       {recent.length > 0 && (
         <View className="px-5 pt-8">
-          <Text accessibilityRole="header" className="mb-1 text-start font-bold text-[17px] text-ink">Recent documents</Text>
+          <Text accessibilityRole="header" {...section} className="mb-1 text-start font-bold text-[17px] text-ink">Recent documents</Text>
           {recent.map((d, index) => (
             <RecordRow
               key={d.id}

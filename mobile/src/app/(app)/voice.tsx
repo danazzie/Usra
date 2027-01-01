@@ -15,6 +15,7 @@ import { TextField } from '@/components/text-field';
 import { canDictateHere, useDictation } from '@/state/dictation';
 import { canRecordHere, useRecorder } from '@/state/recorder';
 import { colors } from '@/theme/colors';
+import { section } from '@/theme/web';
 
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
@@ -114,7 +115,7 @@ function VoiceScreen({ info }: { info: VoiceInfo }) {
 
       {!text && !recording && (
         <View className="px-5 pt-7">
-          <Text accessibilityRole="header" className="text-start font-bold text-[17px] text-ink">Try a sample</Text>
+          <Text accessibilityRole="header" {...section} className="text-start font-bold text-[17px] text-ink">Try a sample</Text>
           <Text className="mb-1 mt-1 text-start font-normal text-sm leading-5 text-ink-2">Made-up notes for the demo family.</Text>
           {info.samples.map((s) => (
             <PressableFeedback key={s.id} onPress={() => setText(s.text)} accessibilityRole="button" className="min-h-[56px] flex-row items-center gap-3.5 border-b border-rule">

@@ -16,7 +16,7 @@ type Props = {
 export function WeekStrip({ start, selected, today, itemsOn, onSelect }: Props) {
   const { look, name } = usePeople();
   return (
-    <View className="flex-row border-b border-rule px-3 pb-3.5 pt-4">
+    <View accessibilityRole="radiogroup" accessibilityLabel="Day" className="flex-row border-b border-rule px-3 pb-3.5 pt-4">
       {Array.from({ length: 7 }, (_, i) => addDays(start, i)).map((day) => {
         const parts = dayParts(day);
         const isSelected = day === selected;
@@ -26,10 +26,10 @@ export function WeekStrip({ start, selected, today, itemsOn, onSelect }: Props) 
           <PressableFeedback
             key={day}
             onPress={() => onSelect(day)}
-            accessibilityRole="button"
+            accessibilityRole="radio"
             accessibilityLabel={[`${parts.long} ${parts.date} ${parts.month}`, ...owners.map((who) => name(who))].join(', ')}
-            accessibilityState={{ selected: isSelected }}
-            className="flex-1 items-center gap-1 py-0.5"
+            aria-checked={isSelected}
+            className="flex-1 items-center min-h-11 gap-1 py-0.5"
           >
             <Text className="font-semibold text-xs text-ink-3">{parts.short}</Text>
             <View className={`size-9 items-center justify-center rounded-full ${isSelected ? 'bg-wine' : isToday ? 'border-[1.5px] border-wine' : ''}`}>

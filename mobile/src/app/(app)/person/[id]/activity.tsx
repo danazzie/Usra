@@ -9,6 +9,7 @@ import { PushedScreen, Title } from '@/components/screen';
 import { Pill } from '@/components/small-button';
 import { ErrorState, Loading } from '@/components/states';
 import { clock, dayLabel, isoDay, usePeople, useToday } from '@/state/people';
+import { section } from '@/theme/web';
 
 /** PR10: who opened the record, and what was shared. */
 export default function ActivityScreen() {
@@ -44,7 +45,7 @@ export default function ActivityScreen() {
       )}
       {days.map((d) => (
         <View key={d.day} className="px-5 pt-5">
-          <Text accessibilityRole="header" className="text-start font-bold text-[15px] text-ink-2">{dayLabel(d.day, today)}</Text>
+          <Text accessibilityRole="header" {...section} className="text-start font-bold text-[15px] text-ink-2">{dayLabel(d.day, today)}</Text>
           {d.items.map((i) => (
             <View key={i.id} className="flex-row gap-3 border-b border-rule py-3">
               <Text className="w-[72px] text-start font-normal text-sm leading-[21px] text-ink-2">{time(i.at)}</Text>

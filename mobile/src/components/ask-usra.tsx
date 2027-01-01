@@ -9,6 +9,7 @@ import { api } from '@/api/client';
 import type { ChatMessage, ChatSource, ChatThread } from '@/api/types';
 import { Icon } from '@/components/icons';
 import { ActionButton } from '@/components/screen';
+import { TextButton } from '@/components/small-button';
 import { InlineError } from '@/components/states';
 import { usePeople } from '@/state/people';
 import { colors } from '@/theme/colors';
@@ -108,6 +109,7 @@ export function AskUsra({ focusKey }: { focusKey?: string }) {
     onSettled: async () => { await client.invalidateQueries({ queryKey: ['chat'] }); setPending(null); },
   });
   const [fresh, setFresh] = useState(false);
+  const [earlier, setEarlier] = useState(false);
 
   useEffect(() => {
     if (!focusKey) return;
@@ -131,7 +133,11 @@ export function AskUsra({ focusKey }: { focusKey?: string }) {
     </PressableFeedback>
   ));
   // The latest exchanges, oldest first, as a short conversation.
-  const messages = fresh ? [] : (thread.data?.messages ?? []).slice(-8);
+  const recent = fresh ? [] : (thread.data?.messages ?? []).slice(-8);
+  // The newest answer sits right under the question box; older ones are one tap away.
+  const lastAsked = recent.findLastIndex((m) => m.role === 'user');
+  const messages = earlier ? recent : pending ? [] : recent.slice(Math.max(lastAsked, 0));
+  const hidden = recent.length - messages.length;
   return (
     <View className="gap-3 px-5 pt-5">
       {thread.data?.notice && (
@@ -147,14 +153,14 @@ export function AskUsra({ focusKey }: { focusKey?: string }) {
           value={text}
           onChangeText={setText}
           onSubmitEditing={() => ask(text)}
-          placeholder="Ask about your family’s health record"
+          placeholder="Ask about your family"
           placeholderTextColor={colors.ink2}
           returnKeyType="send"
           maxLength={2000}
           accessibilityLabel="Ask Usra"
           className="min-h-11 flex-1 font-normal text-base text-ink"
         />
-        <PressableFeedback onPress={() => ask(text)} accessibilityRole="button" accessibilityLabel="Send" className="size-11 items-center justify-center rounded-full bg-wine">
+        <PressableFeedback onPress={() => ask(text)} accessibilityRole="button" accessibilityLabel="Send" isDisabled={!text.trim() || send.isPending} className={`size-11 items-center justify-center rounded-full bg-wine ${text.trim() ? '' : 'opacity-40'}`}>
           <Icon name="send" color={colors.white} strokeWidth={2.2} />
         </PressableFeedback>
       </View>
@@ -184,6 +190,7 @@ export function AskUsra({ focusKey }: { focusKey?: string }) {
         <InlineError error={send.error} />
       </View>
 
+      {!pending && (earlier || hidden > 0) && <TextButton label={earlier ? 'Hide earlier questions' : 'Show earlier questions'} onPress={() => setEarlier(!earlier)} />}
       {messages.length > 0 && !pending && (
         <PressableFeedback onPress={() => setFresh(true)} accessibilityRole="button" className="min-h-11 justify-center self-start">
           <Text className="font-bold text-[15px] text-wine">Start a new question</Text>

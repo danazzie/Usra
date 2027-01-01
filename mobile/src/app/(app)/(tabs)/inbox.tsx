@@ -18,6 +18,7 @@ import { useInbox } from '@/state/inbox';
 import { dayLabel, dayParts, usePeople, useToday } from '@/state/people';
 import { colors } from '@/theme/colors';
 import { inputAlign } from '@/theme/direction';
+import { section } from '@/theme/web';
 
 /** What the row says under the title, in the person's words. */
 function stateLine(d: InboxSummary, name: string | null) {
@@ -32,13 +33,13 @@ function stateLine(d: InboxSummary, name: string | null) {
 
 type Found = InboxSummary & { snippet?: string | null };
 
-function DocumentRow({ document, last }: { document: Found; last: boolean }) {
+function DocumentRow({ document, last, waiting }: { document: Found; last: boolean; /** Under a heading that already says so. */ waiting?: boolean }) {
   const router = useRouter();
   const { name } = usePeople();
   const today = useToday();
   const who = document.personId ? name(document.personId) : null;
   const line = stateLine(document, who);
-  const tag = document.state === 'owner' || document.state === 'review' ? 'Needs you' : document.state === 'problem' ? 'Not read' : null;
+  const tag = !waiting && (document.state === 'owner' || document.state === 'review') ? 'Needs you' : document.state === 'problem' ? 'Not read' : null;
   return (
     <PressableFeedback
       onPress={() => router.push(`/document/${document.id}`)}
@@ -70,12 +71,12 @@ function DocumentRow({ document, last }: { document: Found; last: boolean }) {
   );
 }
 
-function Section({ title, items }: { title: string; items: Found[] }) {
+function Section({ title, items, waiting }: { title: string; items: Found[]; waiting?: boolean }) {
   if (items.length === 0) return null;
   return (
     <View className="px-5 pt-8">
-      <Text accessibilityRole="header" className="mb-1 text-start font-bold text-[17px] text-ink">{title}</Text>
-      {items.map((d, index) => <DocumentRow key={d.id} document={d} last={index === items.length - 1} />)}
+      <Text accessibilityRole="header" {...section} className="mb-1 text-start font-bold text-[17px] text-ink">{title}</Text>
+      {items.map((d, index) => <DocumentRow key={d.id} document={d} waiting={waiting} last={index === items.length - 1} />)}
     </View>
   );
 }
@@ -183,7 +184,7 @@ export default function InboxScreen() {
           : <Text accessibilityLiveRegion="polite" className="px-5 pt-8 text-start font-normal text-[15px] leading-[22px] text-ink-2">Nothing found for “{search.q}”. Try one word, such as a medicine or a clinic.</Text>
       ) : inbox.isPending ? <Loading /> : inbox.isError ? <View className="px-5 pt-4"><InlineError error={inbox.error} /></View> : (
         <>
-          <Section title="Waiting for you" items={needsYou} />
+          <Section waiting title={`Waiting for you · ${needsYou.length}`} items={needsYou} />
           <Filed items={filed} />
           {items.length === 0 && (
             <Text className="px-5 pt-8 text-start font-normal text-[15px] leading-[22px] text-ink-2">

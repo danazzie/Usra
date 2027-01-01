@@ -12,6 +12,7 @@ import { PushedScreen, Title } from '@/components/screen';
 import { InlineError } from '@/components/states';
 import { uploadFile, type PickedFile } from '@/state/inbox';
 import { colors } from '@/theme/colors';
+import { section } from '@/theme/web';
 
 const photo = (asset: ImagePicker.ImagePickerAsset, channel: PickedFile['channel']): PickedFile => ({
   uri: asset.uri,
@@ -104,7 +105,7 @@ export default function AddScreen() {
         <InlineError error={problem} />
       </View>
       <View className="px-5 pt-8">
-        <Text accessibilityRole="header" className="text-start font-bold text-[17px] text-ink">Try a sample</Text>
+        <Text accessibilityRole="header" {...section} className="text-start font-bold text-[17px] text-ink">Try a sample</Text>
         <Text className="mb-1 mt-1 text-start font-normal text-sm leading-5 text-ink-2">
           Photos of made-up letters for the demo family.
         </Text>

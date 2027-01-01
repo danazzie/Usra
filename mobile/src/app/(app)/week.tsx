@@ -7,6 +7,7 @@ import { familyIllustration } from '@/components/art';
 import { Icon } from '@/components/icons';
 import { MemberFilter } from '@/components/member-filter';
 import { PushedScreen, Title } from '@/components/screen';
+import { TextButton } from '@/components/small-button';
 import { InlineError, Loading } from '@/components/states';
 import { Timeline } from '@/components/timeline';
 import { WeekStrip } from '@/components/week-strip';
@@ -34,9 +35,13 @@ export default function WeekScreen() {
       <Title>{`${parts.long} ${parts.date} ${parts.month}`}</Title>
       <MemberFilter value={filter} onChange={setFilter} />
       <View className="flex-row items-center justify-between px-5 pt-3">
-        <Text onPress={() => setDay(addDays(start, -7))} accessibilityRole="button" className="min-h-9 py-2 font-semibold text-sm text-wine">‹ Last week</Text>
-        {day !== today && <Text onPress={() => setDay(today)} accessibilityRole="button" className="min-h-9 py-2 font-semibold text-sm text-wine">Today</Text>}
-        <Text onPress={() => setDay(addDays(start, 7))} accessibilityRole="button" className="min-h-9 py-2 font-semibold text-sm text-wine">Next week ›</Text>
+        <PressableFeedback onPress={() => setDay(addDays(start, -7))} accessibilityRole="button" accessibilityLabel="Previous week" className="min-h-11 min-w-11 flex-row items-center gap-1">
+          <Icon name="back" color={colors.wine} size={16} strokeWidth={2.2} /><Text className="font-semibold text-[15px] text-wine">Previous</Text>
+        </PressableFeedback>
+        {day !== today && <TextButton label="Today" onPress={() => setDay(today)} />}
+        <PressableFeedback onPress={() => setDay(addDays(start, 7))} accessibilityRole="button" accessibilityLabel="Next week" className="min-h-11 min-w-11 flex-row items-center justify-end gap-1">
+          <Text className="font-semibold text-[15px] text-wine">Next</Text><Icon name="chevron" color={colors.wine} size={16} strokeWidth={2.2} />
+        </PressableFeedback>
       </View>
       <WeekStrip start={start} selected={day} today={today} itemsOn={itemsOn} onSelect={setDay} />
       {calendar.isPending ? <Loading /> : calendar.isError ? <View className="px-5"><InlineError error={calendar.error} /></View> : items.length > 0 ? (

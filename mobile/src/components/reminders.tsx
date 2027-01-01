@@ -8,6 +8,7 @@ import { Avatar } from '@/components/avatar';
 import { Pill, TextButton } from '@/components/small-button';
 import { InlineError } from '@/components/states';
 import { clock, dayLabel, usePeople, useToday } from '@/state/people';
+import { section } from '@/theme/web';
 
 function words(r: Reminder, today: string) {
   const day = dayLabel(r.dueOn, today);
@@ -45,11 +46,12 @@ export function Reminders() {
     onSettled: () => client.invalidateQueries({ queryKey: ['reminders'] }),
   });
   const items = grouped(due.data ?? []);
+  if (due.isError && !due.data) return <View className="px-5 pt-6"><InlineError error="Usra couldn’t load your reminders." /></View>;
   if (items.length === 0) return null;
   const shown = all ? items : items.slice(0, 3);
   return (
     <View className="px-5 pt-8">
-      <Text accessibilityRole="header" className="mb-2 text-start font-bold text-[17px] text-ink">Don’t forget</Text>
+      <Text accessibilityRole="header" {...section} className="mb-2 text-start font-bold text-[17px] text-ink">Don’t forget</Text>
       <View className="gap-2.5">
         {shown.map(({ key, all: same, first: r }) => {
           const { title, note } = words(r, today);

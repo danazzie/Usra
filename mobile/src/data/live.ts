@@ -1,5 +1,6 @@
 import type { CalendarItem } from '@/api/types';
 import type { ArtId, Status } from '@/data/demo';
+import { clock } from '@/state/people';
 
 /** One row of the Week timeline, from the server or (until milestone 5) the demo. */
 export type TimelineItem = {
@@ -36,7 +37,7 @@ export function fromCalendar(item: CalendarItem, personName: string): TimelineIt
   if (item.repeats) status.push({ kind: 'text', text: 'Repeats' });
   return {
     id: item.id,
-    time: item.time ?? 'All day',
+    time: item.time ? clock(item.time) : 'All day',
     who: item.personId,
     art: artFor(item.kind, item.title),
     meta: [personName, item.place].filter(Boolean).join(' · '),

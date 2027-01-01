@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Switch, Text, View } from 'react-native';
+import { Pressable, Switch, Text, View } from 'react-native';
 
 import { api } from '@/api/client';
 import type { AccessPage, AccessPart } from '@/api/types';
@@ -10,6 +10,7 @@ import { TextButton } from '@/components/small-button';
 import { ErrorState, InlineError, Loading } from '@/components/states';
 import { Tag } from '@/components/status';
 import { colors } from '@/theme/colors';
+import { section } from '@/theme/web';
 
 const choices: [AccessPart, string, string][] = [
   ['record', 'See the health record', 'Allergies, conditions, medicines, results and calendar'],
@@ -35,16 +36,16 @@ function Member({ page, member }: { page: AccessPage; member: AccessPage['member
   return (
     <View className="mt-4 bg-soft p-4" style={{ borderRadius: 22 }}>
       <View className="flex-row items-center justify-between gap-3">
-        <Text accessibilityRole="header" className="flex-1 text-start font-bold text-[17px] text-ink">{member.name}</Text>
+        <Text accessibilityRole="header" {...section} className="flex-1 text-start font-bold text-[17px] text-ink">{member.name}</Text>
         {member.startedPlan && <Tag tone="soft" text="Started the plan" />}
       </View>
       {on.length === 0 && <Text className="mt-0.5 text-start font-normal text-sm leading-5 text-ink-2">Can’t see anything of {page.person.relation === 'self' ? 'yours' : `${page.person.name}’s`} now.</Text>}
       {choices.map(([part, label, note]) => (
         <View key={part} className="min-h-[60px] flex-row items-center gap-3 border-b border-rule py-2.5">
-          <View className="flex-1">
+          <Pressable onPress={() => toggle(part)} accessible={false} tabIndex={-1} className="min-h-11 flex-1 justify-center">
             <Text className="text-start font-semibold text-[15.5px] text-ink">{label}</Text>
             <Text className="text-start font-normal text-sm leading-5 text-ink-2">{note}</Text>
-          </View>
+          </Pressable>
           <Switch
             value={on.includes(part)}
             onValueChange={() => toggle(part)}

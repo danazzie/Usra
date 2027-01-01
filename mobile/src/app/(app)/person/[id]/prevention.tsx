@@ -7,14 +7,16 @@ import { Text, View } from 'react-native';
 
 import { api } from '@/api/client';
 import type { PreventionItem, PreventionPage } from '@/api/types';
+import { DateField } from '@/components/date-field';
 import { Icon } from '@/components/icons';
 import { ActionButton, ForPerson, PushedScreen, Title } from '@/components/screen';
+import { Pill } from '@/components/small-button';
 import { ErrorState, InlineError, Loading } from '@/components/states';
 import { Tag } from '@/components/status';
-import { TextField } from '@/components/text-field';
 import { needsAttention, usePrevention } from '@/data/prevention';
 import { usePeople, useToday } from '@/state/people';
 import { colors } from '@/theme/colors';
+import { section } from '@/theme/web';
 
 /** "Tue 26 Jun 2027" */
 const longDay = (day: string) =>
@@ -55,14 +57,13 @@ function Item({ item, page, whose }: { item: PreventionItem; page: PreventionPag
     mutationFn: () => api<{ id: string }>('/tasks/booking', { body: { personId: page.person.id, need: item.title } }),
     onSuccess: async ({ id }) => { await client.invalidateQueries({ queryKey: ['tasks'] }); router.push(`/task/${id}`); },
   });
-  const validDate = /^\d{4}-\d{2}-\d{2}$/.test(date) && !Number.isNaN(Date.parse(date)) && date <= today;
   const attention = needsAttention(item);
   const remindOn = item.reminder?.status === 'scheduled' ? longDay(item.reminder.remindAt.slice(0, 10)) : null;
   const actionable = page.canAct && ['due', 'soon', 'later', 'no_record'].includes(item.status);
 
   return (
     <View className="border-b border-rule py-3.5">
-      <PressableFeedback onPress={() => setOpen(!open)} accessibilityRole="button" accessibilityState={{ expanded: open }} className="flex-row items-start gap-3">
+      <PressableFeedback onPress={() => setOpen(!open)} accessibilityRole="button" aria-expanded={open} className="min-h-11 flex-row items-start gap-3">
         <View className={`mt-0.5 size-8 items-center justify-center rounded-full ${item.status === 'done' ? 'bg-ok' : attention ? 'bg-wait' : 'bg-soft'}`}>
           <Icon name={item.status === 'done' ? 'check' : 'clock'} color={item.status === 'done' ? colors.okInk : colors.ink2} size={15} strokeWidth={2.4} />
         </View>
@@ -72,34 +73,33 @@ function Item({ item, page, whose }: { item: PreventionItem; page: PreventionPag
           {item.reminder?.status === 'acknowledged' && item.status !== 'done' && <Text className="mt-0.5 text-start font-normal text-[13px] text-ink-3">You said got it. Usra won’t remind you about this date.</Text>}
           {remindOn && <Text className="mt-0.5 text-start font-normal text-[13px] text-ink-3">Reminder set for {remindOn}</Text>}
         </View>
-        <Icon name="chevron" color={colors.ink3} size={16} />
+        <Icon name={open ? 'up' : 'down'} color={colors.ink3} size={16} />
       </PressableFeedback>
 
       {open && (
         <View className="gap-2 ps-11 pt-2">
           <Text className="text-start font-normal text-[14.5px] leading-[21px] text-ink">{item.description}</Text>
           <Text className="text-start font-normal text-[13px] text-ink-2">{item.ages}{item.last && item.status !== 'done' ? ` · Last recorded ${longDay(item.last.date)}` : ''}</Text>
-          <PressableFeedback onPress={() => void Linking.openURL(item.source.url)} accessibilityRole="link" className="min-h-9 justify-center">
+          <PressableFeedback onPress={() => void Linking.openURL(item.source.url)} accessibilityRole="link" className="min-h-11 justify-center">
             <Text className="text-start font-semibold text-[13px] text-wine">Source: {item.source.name}</Text>
           </PressableFeedback>
           {item.demo && <View className="flex-row"><Tag tone="wait" text="Demo: not yet reviewed by a clinician" /></View>}
 
           {actionable && !adding && (
             <View className="flex-row flex-wrap gap-2 pt-1">
-              {(item.status === 'due' || item.status === 'soon') && <ActionButton label="Ask Usra to book it" onPress={() => book.mutate()} />}
-              <ActionButton quiet label={item.status === 'no_record' ? 'Add the last one' : 'It’s done: add the date'} onPress={() => setAdding(true)} />
-              {item.dueOn && !item.reminder && <ActionButton quiet label="Remind me" onPress={() => reminder.mutate('remind')} />}
-              {attention && <ActionButton quiet label="Got it" onPress={() => reminder.mutate('got_it')} />}
-              {remindOn && <ActionButton quiet label="Stop reminding" onPress={() => reminder.mutate('stop')} />}
+              {(item.status === 'due' || item.status === 'soon') && <View className="w-full flex-row"><ActionButton busy={book.isPending} label={book.isPending ? 'Starting…' : 'Ask Usra to book it'} onPress={() => book.mutate()} /></View>}
+              <Pill role="button" selected={false} label={item.status === 'no_record' ? 'Add the last one' : 'It’s done: add the date'} onPress={() => setAdding(true)} />
+              {item.dueOn && !item.reminder && <Pill role="button" selected={false} label="Remind me" onPress={() => reminder.mutate('remind')} />}
+              {attention && <Pill role="button" selected={false} label="Got it" onPress={() => reminder.mutate('got_it')} />}
+              {remindOn && <Pill role="button" selected={false} label="Stop reminding" onPress={() => reminder.mutate('stop')} />}
             </View>
           )}
           {adding && (
             <View className="gap-2">
-              <TextField label="When was it? (YYYY-MM-DD)" value={date} onChangeText={setDate} maxLength={10} autoCapitalize="none" placeholder="2026-03-14" />
-              {!validDate && date.length === 10 && <Text className="font-semibold text-[13px] text-wait-ink">Use a real date, today or earlier.</Text>}
+              <DateField label="When was it?" value={date} onChange={setDate} max={today} />
               <View className="flex-row gap-2">
                 <ActionButton quiet label="Cancel" onPress={() => setAdding(false)} />
-                {validDate && <ActionButton label="Add to the record" onPress={() => done.mutate()} />}
+                <ActionButton busy={done.isPending} label={done.isPending ? 'Adding…' : 'Add to the record'} onPress={() => done.mutate()} />
               </View>
             </View>
           )}
@@ -114,7 +114,7 @@ function Group({ title, items, page, whose }: { title: string; items: Prevention
   if (items.length === 0) return null;
   return (
     <View className="px-5 pt-6">
-      <Text accessibilityRole="header" className="text-start font-bold text-[17px] text-ink">{title}</Text>
+      <Text accessibilityRole="header" {...section} className="text-start font-bold text-[17px] text-ink">{title}</Text>
       {items.map((i) => <Item key={i.ruleId} item={i} page={page} whose={whose} />)}
     </View>
   );
@@ -157,8 +157,8 @@ export default function PreventionScreen() {
       <Group title="Coming up" items={of('later', 'upcoming')} page={page} whose={whose} />
       {done.length > 0 && (
         <View className="px-5 pt-6">
-          <PressableFeedback onPress={() => setShowDone(!showDone)} accessibilityRole="button" accessibilityState={{ expanded: showDone }} className="min-h-11 flex-row items-center justify-between">
-            <Text accessibilityRole="header" className="text-start font-bold text-[17px] text-ink">Done · {done.length}</Text>
+          <PressableFeedback onPress={() => setShowDone(!showDone)} accessibilityRole="button" aria-expanded={showDone} className="min-h-11 flex-row items-center justify-between">
+            <Text accessibilityRole="header" {...section} className="text-start font-bold text-[17px] text-ink">Done · {done.length}</Text>
             <Text className="font-semibold text-sm text-wine">{showDone ? 'Hide' : 'Show'}</Text>
           </PressableFeedback>
           {showDone && done.map((i) => <Item key={i.ruleId} item={i} page={page} whose={whose} />)}

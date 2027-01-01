@@ -20,7 +20,7 @@ export function Pill({ label, selected, onPress, role = 'radio', white }: { labe
     <PressableFeedback
       onPress={onPress}
       accessibilityRole={role}
-      accessibilityState={role === 'radio' ? { checked: selected } : undefined}
+      aria-checked={role === 'radio' ? selected : undefined}
       className={`min-h-11 justify-center rounded-full px-4 ${selected ? 'bg-ink' : white ? 'bg-white' : 'bg-soft'}`}
     >
       <Text className={`font-semibold text-[14.5px] ${selected ? 'text-white' : 'text-ink'}`}>{label}</Text>

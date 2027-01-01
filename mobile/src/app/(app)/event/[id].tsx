@@ -10,6 +10,7 @@ import { RecordRow } from '@/components/record-row';
 import { ActionButton, Facts, ForPerson, PushedScreen, Title } from '@/components/screen';
 import { ErrorState, InlineError, Loading } from '@/components/states';
 import { clock, dayLabel, useToday } from '@/state/people';
+import { section } from '@/theme/web';
 
 type EventDetail = {
   id: string; personId: string; kind: string; title: string; notes: string | null; place: string | null;
@@ -23,6 +24,7 @@ export default function EventScreen() {
   const client = useQueryClient();
   const today = useToday();
   const [editing, setEditing] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
   const event = useQuery({ queryKey: ['event', id], queryFn: () => api<EventDetail>(`/events/${id}`) });
   const change = useMutation({
     mutationFn: (status: string) => api(`/events/${id}`, { method: 'PATCH', body: { status } }),
@@ -49,15 +51,23 @@ export default function EventScreen() {
   const when = `${dayLabel(e.date, today)}${e.time ? `, ${clock(e.time)}${e.endTime ? ` to ${clock(e.endTime)}` : ''}` : ''}`;
   return (
     <PushedScreen
-      footer={recommended && e.canEdit ? (
+      footer={cancelling ? (
+        <View accessibilityLiveRegion="polite" className="flex-1 gap-3">
+          <Text className="text-start font-semibold text-[15px] leading-[21px] text-ink">Cancel this? It leaves your family’s calendar. Usra doesn’t tell the clinic, so call them if it was booked.</Text>
+          <View className="flex-row gap-2.5">
+            <ActionButton quiet label="Keep it" onPress={() => setCancelling(false)} />
+            <ActionButton busy={change.isPending} label={change.isPending ? 'Cancelling…' : 'Yes, cancel it'} onPress={() => change.mutate('cancelled')} />
+          </View>
+        </View>
+      ) : recommended && e.canEdit ? (
         <>
-          <ActionButton quiet label="Cancel it" onPress={() => change.mutate('cancelled')} />
-          <ActionButton label="Ask Usra to book it" onPress={() => book.mutate()} />
+          <ActionButton quiet label="Cancel it" onPress={() => setCancelling(true)} />
+          <ActionButton busy={book.isPending} label="Ask Usra to book it" onPress={() => book.mutate()} />
         </>
       ) : e.canEdit && e.status === 'scheduled' && !e.repeats ? (
         <>
-          <ActionButton quiet label="Cancel it" onPress={() => change.mutate('cancelled')} />
-          <ActionButton label="Mark as done" onPress={() => change.mutate('done')} />
+          <ActionButton quiet label="Cancel it" onPress={() => setCancelling(true)} />
+          <ActionButton busy={change.isPending} label="Mark as done" onPress={() => change.mutate('done')} />
         </>
       ) : undefined}
     >
@@ -81,7 +91,7 @@ export default function EventScreen() {
       </View>
       {e.source && (
         <View className="px-5 pt-6">
-          <Text accessibilityRole="header" className="mb-1 text-start font-bold text-[17px] text-ink">Where this came from</Text>
+          <Text accessibilityRole="header" {...section} className="mb-1 text-start font-bold text-[17px] text-ink">Where this came from</Text>
           <RecordRow title={e.source.title ?? 'Document'} note="Open the document" href={`/document/${e.source.documentId}`} last />
         </View>
       )}

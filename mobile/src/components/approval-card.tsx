@@ -4,6 +4,7 @@ import { Text, View } from 'react-native';
 import { HoldButton } from '@/components/hold-button';
 import { Icon } from '@/components/icons';
 import { colors } from '@/theme/colors';
+import { section } from '@/theme/web';
 
 type ApprovalCardProps = {
   title: string;
@@ -26,7 +27,7 @@ export function ApprovalCard({ title, reason, warning, will, wont, holdLabel, on
   const rows = [...will.map((text) => ({ text, yes: true })), ...wont.map((text) => ({ text, yes: false }))];
   return (
     <View className="mx-5 mt-1 bg-blush p-[18px]" style={{ borderRadius: 22 }}>
-      <Text accessibilityRole="header" className="text-start font-bold text-lg leading-[23px] text-deep">{title}</Text>
+      <Text accessibilityRole="header" {...section} className="text-start font-bold text-lg leading-[23px] text-deep">{title}</Text>
       {reason && <Text className="mt-1.5 text-start font-normal text-sm leading-5 text-blush-ink">{reason}</Text>}
       <View className="mt-3">
         {rows.map(({ text, yes }) => (

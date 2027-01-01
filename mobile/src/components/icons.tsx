@@ -64,6 +64,8 @@ const shapes = {
     </>
   ),
   chevron: <Path d="M9 5l7 7-7 7" />,
+  down: <Path d="M5 9l7 7 7-7" />,
+  up: <Path d="M5 15l7-7 7 7" />,
   check: <Path d="M5 12.5l4.5 4.5L19 7.5" />,
   send: <Path d="M5 12h13M13 6l6 6-6 6" />,
   attach: <Path d="M19 11.5l-7.4 7.4a4.6 4.6 0 0 1-6.5-6.5l7.8-7.8a3.1 3.1 0 0 1 4.4 4.4l-7.8 7.8a1.6 1.6 0 0 1-2.2-2.2l7-7" />,
