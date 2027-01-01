@@ -94,6 +94,7 @@ export default function AddScreen() {
         <Choice icon="camera" label="Take a photo" disabled={sending} onPress={() => pick(takePhoto)} />
         <Choice icon="image" label="Choose a photo or screenshot" disabled={sending} onPress={() => pick(choosePhoto)} />
         <Choice icon="doc" label="Choose a PDF" disabled={sending} onPress={() => pick(choosePdf)} />
+        <Choice icon="mic" label="Say it or type it" disabled={sending} onPress={() => router.replace('/voice')} />
         {sending && (
           <View accessibilityLiveRegion="polite" className="mt-4 flex-row items-center gap-2.5">
             <ActivityIndicator color={colors.wine} />

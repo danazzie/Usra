@@ -8,8 +8,10 @@ import { api } from '@/api/client';
 import type { PersonRecord } from '@/api/types';
 import { AllergiesCard } from '@/components/allergies';
 import { Avatar } from '@/components/avatar';
+import { ConditionsCard } from '@/components/conditions';
 import { DecisionList } from '@/components/decision-list';
 import { Icon } from '@/components/icons';
+import { Medicines } from '@/components/medicines';
 import { RecordRow } from '@/components/record-row';
 import { PushedScreen } from '@/components/screen';
 import { ErrorState, InlineError, Loading } from '@/components/states';
@@ -62,15 +64,6 @@ function InsuranceCard({ personId, name, coverage }: { personId: string; name: s
   );
 }
 
-const supplyNote = (s: PersonRecord['supplies'][number], today: string) => {
-  const soon = (d: string | null, days: number) => d !== null && d <= new Date(Date.parse(today) + days * 86400_000).toISOString().slice(0, 10);
-  if (s.paused) return 'Paused';
-  if (soon(s.expiresOn, 30)) return `Expires ${dayLabel(s.expiresOn!, today)}`;
-  if (s.runsOutOn && s.runsOutOn < today) return 'May have run out';
-  if (s.runsOutOn) return `${soon(s.runsOutOn, 7) ? 'Runs out soon: ' : 'Lasts until '}${dayLabel(s.runsOutOn, today)}`;
-  return s.directions ?? 'In use';
-};
-
 function PersonRecordScreen({ record }: { record: PersonRecord }) {
   const router = useRouter();
   const today = useToday();
@@ -95,17 +88,7 @@ function PersonRecordScreen({ record }: { record: PersonRecord }) {
 
       <View className="gap-3 px-5">
         <AllergiesCard record={record} />
-        {record.conditions.length > 0 && (
-          <View className="bg-soft p-[18px]" style={{ borderRadius: 22 }}>
-            <Text accessibilityRole="header" className="text-start font-semibold text-sm text-ink-2">Ongoing conditions</Text>
-            {record.conditions.map((c) => (
-              <View key={c.id} className="mt-0.5">
-                <Text className="text-start font-bold text-xl leading-[26px] text-ink">{c.name}</Text>
-                <Text className="mt-0.5 text-start font-normal text-sm leading-5 text-ink-2">{c.source}</Text>
-              </View>
-            ))}
-          </View>
-        )}
+        <ConditionsCard record={record} />
       </View>
 
       {decisions.length > 0 && (
@@ -115,7 +98,15 @@ function PersonRecordScreen({ record }: { record: PersonRecord }) {
         </View>
       )}
 
-      <Section title="Coming up">
+      <Section
+        title="Coming up"
+        action={record.canEdit ? (
+          <PressableFeedback onPress={() => router.push({ pathname: '/event/new', params: { person: person.id } })} accessibilityRole="button" accessibilityLabel="Add to the calendar" className="min-h-11 flex-row items-center gap-1">
+            <Icon name="plus" color={colors.wine} size={16} strokeWidth={2.2} />
+            <Text className="font-semibold text-[15px] text-wine">Add</Text>
+          </PressableFeedback>
+        ) : undefined}
+      >
         {record.upcoming.length > 0
           ? record.upcoming.slice(0, 6).map((u, index, all) => (
               <RecordRow key={u.id} title={u.title} note={`${dayLabel(u.date, today)}${u.time ? `, ${clock(u.time)}` : ''}`} detail={u.place ?? undefined} href={`/event/${u.eventId}`} last={index === all.length - 1} />
@@ -123,18 +114,16 @@ function PersonRecordScreen({ record }: { record: PersonRecord }) {
           : <Text className="py-2 text-start font-normal text-[15px] text-ink-2">Nothing planned in the next two weeks.</Text>}
       </Section>
 
-      {(record.supplies.length > 0 || record.counts.medicines > 0) && (
+      {(record.supplies.length > 0 || record.medicines.length > 0 || record.counts.medicines > 0 || record.canEdit) && (
         <Section
           title="Medicines and supplies"
           action={record.counts.medicines > 0 ? (
             <PressableFeedback onPress={() => router.push({ pathname: '/person/[id]/records', params: { id: person.id, view: 'medicines' } })} accessibilityRole="button" className="min-h-11 justify-center">
-              <Text className="font-semibold text-[15px] text-wine">From documents</Text>
+              <Text className="font-semibold text-[15px] text-wine">In the record</Text>
             </PressableFeedback>
           ) : undefined}
         >
-          {record.supplies.map((s, index) => (
-            <RecordRow key={s.id} title={s.name} note={supplyNote(s, today)} detail={s.directions ?? undefined} last={index === record.supplies.length - 1} />
-          ))}
+          <Medicines record={record} />
         </Section>
       )}
 
@@ -179,6 +168,13 @@ function PersonRecordScreen({ record }: { record: PersonRecord }) {
             <Text className="flex-1 text-start font-normal text-[15px] leading-[21px] text-ink">{point}</Text>
           </View>
         ))}
+        {(person.relation === 'self' || person.relation === 'managed') && (
+          <View className="pt-2">
+            <RecordRow title="Share with a doctor" note="Chosen documents, by QR code or link" href={{ pathname: '/person/[id]/share', params: { id: person.id } }} />
+            <RecordRow title="Change who sees it" note="Choose who sees or helps with what, or take it back" href={{ pathname: '/person/[id]/access', params: { id: person.id } }} />
+            <RecordRow title="Activity" note="Who opened the record, and what was shared" href={{ pathname: '/person/[id]/activity', params: { id: person.id } }} last />
+          </View>
+        )}
       </Section>
 
       <Text className="px-5 pt-7 text-start font-normal text-sm leading-5 text-ink-2">

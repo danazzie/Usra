@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 
+import { logged } from '../audit.ts';
 import type { AuthEnv } from '../auth.ts';
 import { asUser, type Db } from '../db.ts';
 import { bad, notFound } from '../errors.ts';
@@ -47,12 +48,21 @@ function accessPoints(person: Person, _all: Person[]): { title: string; points: 
   };
 }
 
+/** PR10: when someone else opens a shared record, the person can see it. Once an hour is enough. */
+async function noteVisit(db: Db, userId: string, person: Person) {
+  if (person.relation !== 'shared') return;
+  const recent = await db.query(
+    `SELECT 1 FROM usra.audit_events WHERE person_id = $1 AND actor_user_id = $2 AND action = 'passport.viewed' AND occurred_at > now() - interval '1 hour' LIMIT 1`, [person.id, userId]);
+  if (!recent.rowCount) await logged(db, { householdId: person.householdId, userId, personId: person.id, action: 'passport.viewed', type: 'person', id: person.id });
+}
+
 personRoutes.get('/:id', async (c) => {
   const userId = c.get('userId');
   return c.json(await asUser(userId, async (db) => {
     const all = await listPeople(db, userId);
     const person = await personOr404(db, userId, c.req.param('id'));
     if (!person.canOpen) throw notFound();
+    await noteVisit(db, userId, person);
 
     const facts = (await db.query(
       `SELECT id, kind, value, origin, approved_by_user_id, approved_at, medical_field, result_type, occurred_on, value_edited_at
@@ -66,7 +76,11 @@ personRoutes.get('/:id', async (c) => {
       source: allergyFacts[0] ? originLabel(allergyFacts[0].origin, allergyFacts[0].approved_by_user_id, userId, allergyFacts[0].approved_at) : null,
     };
     const conditions = facts.filter((f) => f.kind === 'condition').map((f) => ({
-      id: f.id, name: f.value.name ?? f.value.label, source: originLabel(f.origin, f.approved_by_user_id, userId, f.approved_at),
+      id: f.id, name: f.value.name ?? f.value.label, details: f.value.details ?? null, source: originLabel(f.origin, f.approved_by_user_id, userId, f.approved_at),
+    }));
+    // HR4: medicines typed in without a count. Those with one are supplies, below.
+    const medicines = facts.filter((f) => f.kind === 'medication' && f.origin === 'self_entered').map((f) => ({
+      id: f.id, name: f.value.label ?? f.value.name, details: f.value.details ?? null, source: originLabel(f.origin, f.approved_by_user_id, userId, f.approved_at),
     }));
 
     const today = localDate(new Date(), 'Asia/Qatar');
@@ -98,7 +112,7 @@ personRoutes.get('/:id', async (c) => {
     const counts = Object.fromEntries(Object.entries(views).map(([v, kinds]) => [v, facts.filter((f) => kinds.includes(f.kind)).length]));
 
     return {
-      person, allergies, conditions, upcoming, supplies, documents, counts,
+      person, allergies, conditions, medicines, upcoming, supplies, documents, counts,
       coverage: coverage && {
         // IC1: only the last two characters leave the server unless the person asks.
         id: coverage.id, insurer: coverage.insurer_name, plan: coverage.plan_name, numberEnd: String(coverage.member_number).replace(/\s/g, '').slice(-2),
@@ -170,6 +184,7 @@ personRoutes.get('/:id/records', async (c) => {
   return c.json(await asUser(userId, async (db) => {
     const person = await personOr404(db, userId, c.req.param('id'));
     if (!person.canOpen || !can(person, 'view_passport')) throw notFound();
+    await noteVisit(db, userId, person);
     const today = localDate(new Date(), 'Asia/Qatar');
     const days = sinceDays[since];
     const from = days === null ? null : localDate(new Date(Date.now() - days * 86400_000), 'Asia/Qatar');
@@ -249,6 +264,51 @@ personRoutes.post('/:id/records', async (c) => {
     return row.id as string;
   });
   return c.json({ id }, 201);
+});
+
+/** HR4: an ongoing condition, in the person's words. Usra adds no meaning to it. */
+const Condition = z.object({ name: z.string().trim().min(1).max(200), details: z.string().trim().max(2000).optional() });
+
+personRoutes.post('/:id/conditions', async (c) => {
+  const userId = c.get('userId');
+  const parsed = Condition.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) throw bad('Write the name of the condition.');
+  const { name, details } = parsed.data;
+  const id = await asUser(userId, async (db) => {
+    const person = await personOr404(db, userId, c.req.param('id'));
+    if (!can(person, 'manage_timeline')) throw notFound();
+    const same = await db.query(
+      `SELECT 1 FROM usra.passport_facts WHERE person_id = $1 AND kind = 'condition' AND status = 'active' AND lower(coalesce(value->>'name', value->>'label')) = lower($2)`, [person.id, name]);
+    if (same.rowCount) throw bad('That’s already in the record.');
+    const row = (await db.query(
+      `INSERT INTO usra.passport_facts (household_id, person_id, kind, value, origin, approved_by_user_id) VALUES ($1, $2, 'condition', $3, 'self_entered', $4) RETURNING id`,
+      [person.householdId, person.id, { name, label: name, ...(details ? { details } : {}) }, userId])).rows[0];
+    await logged(db, { householdId: person.householdId, userId, personId: person.id, action: 'passport.fact_added', type: 'passport_fact', id: row.id });
+    return row.id as string;
+  });
+  return c.json({ id }, 201);
+});
+
+/** HR4: correct a condition or a medicine. What a document said stays with the document. */
+personRoutes.patch('/:id/records/:factId', async (c) => {
+  const userId = c.get('userId');
+  const factId = c.req.param('factId');
+  const parsed = Condition.safeParse(await c.req.json().catch(() => null));
+  if (!z.uuid().safeParse(factId).success) throw notFound();
+  if (!parsed.success) throw bad('Write a name.');
+  const { name, details } = parsed.data;
+  await asUser(userId, async (db) => {
+    const person = await personOr404(db, userId, c.req.param('id'));
+    if (!can(person, 'manage_timeline')) throw notFound();
+    const done = await db.query(
+      `UPDATE usra.passport_facts
+          SET value = (value - 'details') || jsonb_build_object('label', $3::text) || CASE WHEN value ? 'name' THEN jsonb_build_object('name', $3::text) ELSE '{}' END
+                      || CASE WHEN $4::text IS NULL THEN '{}' ELSE jsonb_build_object('details', $4::text) END
+        WHERE id = $1 AND person_id = $2 AND status = 'active' AND kind IN ('condition', 'medication')`, [factId, person.id, name, details || null]);
+    if (!done.rowCount) throw notFound();
+    await logged(db, { householdId: person.householdId, userId, personId: person.id, action: 'passport.fact_changed', type: 'passport_fact', id: factId });
+  });
+  return c.json({ ok: true });
 });
 
 /** Take something out of the record. It is archived, not erased, so the history stays honest. */

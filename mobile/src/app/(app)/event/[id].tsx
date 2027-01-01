@@ -1,8 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { PressableFeedback } from 'heroui-native';
+import { useState } from 'react';
 import { Text, View } from 'react-native';
 
 import { api } from '@/api/client';
+import { EventForm } from '@/components/event-form';
 import { RecordRow } from '@/components/record-row';
 import { ActionButton, Facts, ForPerson, PushedScreen, Title } from '@/components/screen';
 import { ErrorState, InlineError, Loading } from '@/components/states';
@@ -19,6 +22,7 @@ export default function EventScreen() {
   const router = useRouter();
   const client = useQueryClient();
   const today = useToday();
+  const [editing, setEditing] = useState(false);
   const event = useQuery({ queryKey: ['event', id], queryFn: () => api<EventDetail>(`/events/${id}`) });
   const change = useMutation({
     mutationFn: (status: string) => api(`/events/${id}`, { method: 'PATCH', body: { status } }),
@@ -32,6 +36,15 @@ export default function EventScreen() {
   if (event.isPending) return <PushedScreen><Loading /></PushedScreen>;
   if (event.isError) return <ErrorState error={event.error} onRetry={() => event.refetch()} />;
   const e = event.data;
+  if (editing) {
+    return (
+      <PushedScreen onClose={() => setEditing(false)}>
+        <ForPerson who={e.personId} />
+        <Title note={e.source ? 'Only your family’s calendar changes. The document stays as it is, and nobody at the clinic is told.' : 'Only your family’s calendar changes. Nobody at the clinic is told.'}>Change it</Title>
+        <EventForm event={e} onDone={() => setEditing(false)} />
+      </PushedScreen>
+    );
+  }
   const recommended = /\(recommended\)$/i.test(e.title) && e.status === 'scheduled';
   const when = `${dayLabel(e.date, today)}${e.time ? `, ${clock(e.time)}${e.endTime ? ` to ${clock(e.endTime)}` : ''}` : ''}`;
   return (
@@ -59,6 +72,11 @@ export default function EventScreen() {
         ]} />
         {e.notes && <Text className="pt-4 text-start font-normal text-[15px] leading-[22px] text-ink">{e.notes}</Text>}
         {recommended && <Text className="pt-4 text-start font-semibold text-[15px] leading-[22px] text-wait-ink">Not booked yet. Usra can find places and times; nothing is booked until you approve it.</Text>}
+        {e.canEdit && e.status === 'scheduled' && !e.repeats && (
+          <PressableFeedback onPress={() => setEditing(true)} accessibilityRole="button" className="mt-2 min-h-11 justify-center self-start">
+            <Text className="font-bold text-[15px] text-wine">Change the details</Text>
+          </PressableFeedback>
+        )}
         <InlineError error={change.error ?? book.error} />
       </View>
       {e.source && (

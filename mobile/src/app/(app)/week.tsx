@@ -1,8 +1,10 @@
 import { Image } from 'expo-image';
 import { useRouter, type Href } from 'expo-router';
+import { PressableFeedback } from 'heroui-native';
 import { Text, View } from 'react-native';
 
 import { familyIllustration } from '@/components/art';
+import { Icon } from '@/components/icons';
 import { MemberFilter } from '@/components/member-filter';
 import { PushedScreen, Title } from '@/components/screen';
 import { InlineError, Loading } from '@/components/states';
@@ -50,6 +52,14 @@ export default function WeekScreen() {
           </Text>
         </View>
       )}
+      <PressableFeedback
+        onPress={() => router.push({ pathname: '/event/new', params: { date: day, ...(filter === 'all' ? {} : { person: filter }) } })}
+        accessibilityRole="button"
+        className="mx-5 mt-5 min-h-12 flex-row items-center gap-2"
+      >
+        <Icon name="plus" color={colors.wine} size={18} strokeWidth={2.2} />
+        <Text className="font-bold text-[15px] text-wine">Add to the calendar</Text>
+      </PressableFeedback>
     </PushedScreen>
   );
 }

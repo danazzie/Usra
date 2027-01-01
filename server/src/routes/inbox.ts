@@ -26,7 +26,7 @@ const calendarKind: Record<string, string> = {
 
 type Row = Record<string, any>;
 
-async function myHousehold(db: Db, userId: string) {
+export async function myHousehold(db: Db, userId: string) {
   const r = await db.query(
     `SELECT h.id, h.timezone FROM usra.households h
      JOIN usra.household_members m ON m.household_id = h.id AND m.user_id = $1 ORDER BY m.created_at LIMIT 1`, [userId]);
@@ -70,7 +70,7 @@ inboxRoutes.get('/', async (c) => {
 });
 
 /** Stores the file, refuses an exact copy, and starts reading in the background. */
-async function addDocument(userId: string, file: { data: Buffer; type: string; name: string | null }, channel: string, personId: string | null) {
+export async function addDocument(userId: string, file: { data: Buffer; type: string; name: string | null }, channel: string, personId: string | null) {
   if (!extensionFor[file.type]) throw bad('Usra can read photos (JPEG, PNG, WebP), PDFs, Word files and web pages.');
   if (file.data.length === 0) throw bad('That file is empty.');
   if (file.data.length > MAX_BYTES) throw bad('That file is over 15 MB. Try a smaller photo or fewer pages.');
@@ -133,6 +133,37 @@ inboxRoutes.post('/sample', async (c) => {
 
 inboxRoutes.get('/samples', (c) =>
   c.json({ samples: Object.entries(samples).map(([id, s]) => ({ id, label: s.label })) }));
+
+/**
+ * IN9: find a document by its title, by what Usra found in it, or by the words inside. Keywords only,
+ * so it is instant and costs nothing. Row-level security decides which documents it can see.
+ */
+inboxRoutes.get('/search', async (c) => {
+  const userId = c.get('userId');
+  const q = (c.req.query('q') ?? '').trim().slice(0, 100);
+  if (q.length < 2) return c.json({ items: [] });
+  const like = `%${q.replace(/[\\%_]/g, '\\$&')}%`;
+  // Every word must be there; the last may be half typed ("amlo").
+  const words = (q.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).map((w, i, all) => (i === all.length - 1 ? `${w}:*` : w)).join(' & ');
+  return c.json(await asUser(userId, async (db) => {
+    const h = await myHousehold(db, userId);
+    const r = await db.query(
+      `SELECT ${summaryColumns}, CASE WHEN found.words ILIKE $1 THEN found.words ELSE coalesce(inside.words, found.words) END AS snippet
+       FROM usra.inbox_items i
+       LEFT JOIN LATERAL (
+         SELECT e.source_quote AS words FROM usra.extracted_items e
+         WHERE e.inbox_item_id = i.id AND (e.payload->>'label' ILIKE $1 OR e.payload->>'details' ILIKE $1 OR e.source_quote ILIKE $1)
+         ORDER BY (e.source_quote ILIKE $1) DESC LIMIT 1) found ON true
+       LEFT JOIN LATERAL (
+         SELECT ts_headline('english', c.content, to_tsquery('english', $2), 'StartSel="", StopSel="", MaxFragments=1, MaxWords=18, MinWords=8') AS words
+         FROM usra.document_chunks c WHERE $2 <> '' AND c.inbox_item_id = i.id AND c.search_tsv @@ to_tsquery('english', $2)
+         ORDER BY ts_rank_cd(c.search_tsv, to_tsquery('english', $2)) DESC LIMIT 1) inside ON true
+       WHERE i.status <> 'rejected'
+         AND (coalesce(i.title, '') ILIKE $1 OR coalesce(i.original_filename, '') ILIKE $1 OR found.words IS NOT NULL OR inside.words IS NOT NULL)
+       ORDER BY (coalesce(i.title, '') ILIKE $1) DESC, i.document_date DESC NULLS LAST, i.created_at DESC LIMIT 20`, [like, words]);
+    return { items: r.rows.map((row) => ({ ...summary(row, h.timezone), snippet: row.snippet?.replace(/\s+/g, ' ').trim().slice(0, 200) ?? null })) };
+  }));
+});
 
 const findingOut = (e: Row) => ({
   id: e.id,
