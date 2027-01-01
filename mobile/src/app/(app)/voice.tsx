@@ -3,7 +3,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import { useRouter } from 'expo-router';
 import { PressableFeedback } from 'heroui-native';
 import { useState } from 'react';
-import { ActivityIndicator, Text, View } from 'react-native';
+import { ActivityIndicator, Platform, Text, View } from 'react-native';
 
 import { api } from '@/api/client';
 import type { VoiceInfo } from '@/api/types';
@@ -12,6 +12,7 @@ import { ActionButton, PushedScreen, Title } from '@/components/screen';
 import { TextButton } from '@/components/small-button';
 import { ErrorState, InlineError, Loading } from '@/components/states';
 import { TextField } from '@/components/text-field';
+import { canDictateHere, useDictation } from '@/state/dictation';
 import { canRecordHere, useRecorder } from '@/state/recorder';
 import { colors } from '@/theme/colors';
 
@@ -22,6 +23,7 @@ function VoiceScreen({ info }: { info: VoiceInfo }) {
   const router = useRouter();
   const client = useQueryClient();
   const [text, setText] = useState('');
+  const add = (words: string) => setText((t) => [t.trim(), words].filter(Boolean).join(' ').slice(0, info.maxCharacters));
   const close = () => (router.canGoBack() ? router.back() : router.replace('/inbox'));
 
   const listen = useMutation({
@@ -30,9 +32,14 @@ function VoiceScreen({ info }: { info: VoiceInfo }) {
       form.append('file', new File([audio], 'note', { type: audio.type }));
       return api<{ text: string }>('/voice/transcribe', { form });
     },
-    onSuccess: (r) => setText((t) => [t.trim(), r.text].filter(Boolean).join(' ').slice(0, info.maxCharacters)),
+    onSuccess: (r) => add(r.text),
   });
+  // With an OpenAI key the server turns the recording into text; without one, the browser does it if it can.
+  const upload = info.canRecord && canRecordHere;
+  const canSpeak = upload || canDictateHere;
   const recorder = useRecorder(info.maxSeconds, (audio) => listen.mutate(audio));
+  const dictation = useDictation(info.maxSeconds, add);
+  const mic = upload ? recorder : dictation;
   const pick = async () => {
     const result = await DocumentPicker.getDocumentAsync({ type: 'audio/*', copyToCacheDirectory: true });
     if (!result.canceled) listen.mutate(await (await fetch(result.assets[0].uri)).blob());
@@ -45,7 +52,7 @@ function VoiceScreen({ info }: { info: VoiceInfo }) {
     },
   });
 
-  const recording = recorder.seconds !== null;
+  const recording = mic.seconds !== null;
   const ready = text.trim().length >= 3 && !recording && !listen.isPending && !send.isPending;
   return (
     <PushedScreen
@@ -60,10 +67,10 @@ function VoiceScreen({ info }: { info: VoiceInfo }) {
         </View>
       )}
 
-      {info.canRecord && canRecordHere ? (
+      {canSpeak ? (
         <View className="items-center gap-2.5 px-5 pt-7">
           <PressableFeedback
-            onPress={() => (recording ? recorder.stop() : void recorder.start())}
+            onPress={() => (recording ? mic.stop() : void mic.start())}
             isDisabled={listen.isPending}
             accessibilityRole="button"
             accessibilityLabel={recording ? 'Stop recording' : 'Start recording'}
@@ -72,21 +79,28 @@ function VoiceScreen({ info }: { info: VoiceInfo }) {
             {listen.isPending ? <ActivityIndicator color={colors.white} /> : <Icon name={recording ? 'stop' : 'mic'} color={colors.white} size={36} />}
           </PressableFeedback>
           <Text accessibilityLiveRegion={recording ? 'none' : 'polite'} className="font-semibold text-[15px] text-ink">
-            {recording ? `Recording ${mmss(recorder.seconds!)} of ${mmss(info.maxSeconds)}. Tap to stop.` : listen.isPending ? 'Turning it into text…' : text ? 'Tap to add more' : 'Tap and speak'}
+            {recording ? `${upload ? 'Recording' : 'Listening'} ${mmss(mic.seconds!)} of ${mmss(info.maxSeconds)}. Tap to stop.` : listen.isPending ? 'Turning it into text…' : text ? 'Tap to add more' : 'Tap and speak'}
           </Text>
-          {!recording && !listen.isPending && <View><TextButton label="Use an audio file" onPress={() => void pick()} /></View>}
-          <Text className="text-center font-normal text-[13px] leading-[18px] text-ink-2">The recording goes to OpenAI to be turned into text. Usra keeps the words, not the sound.</Text>
+          {recording && !!dictation.heard && <Text className="text-center font-normal text-base leading-6 text-ink">{dictation.heard}</Text>}
+          {upload && !recording && !listen.isPending && <View><TextButton label="Use an audio file" onPress={() => void pick()} /></View>}
+          <Text className="text-center font-normal text-[13px] leading-[18px] text-ink-2">
+            {upload
+              ? 'The recording goes to OpenAI to be turned into text. Usra keeps the words, not the sound.'
+              : 'Your browser turns speech into text, and may send the sound to its maker, such as Google or Apple. Usra gets only the words. Speak in English.'}
+          </Text>
         </View>
       ) : (
         <Text className="px-5 pt-5 text-start font-normal text-sm leading-5 text-ink-2">
-          Recording isn’t set up here yet. Type your note, or use the microphone on your phone’s keyboard.
+          {Platform.OS === 'web'
+            ? 'This browser can’t turn speech into text. Open Usra in Chrome or Safari to speak, or type your note.'
+            : 'Type your note, or tap the microphone on your keyboard to speak it.'}
         </Text>
       )}
-      <View className="px-5"><InlineError error={recorder.problem ?? listen.error} /></View>
+      <View className="px-5"><InlineError error={mic.problem ?? listen.error} /></View>
 
       <View className="px-5 pt-6">
         <TextField
-          label={text ? 'Is this what you meant? Correct anything that’s wrong.' : info.canRecord && canRecordHere ? 'Or type it' : 'Your note'}
+          label={text ? 'Is this what you meant? Correct anything that’s wrong.' : canSpeak ? 'Or type it' : 'Your note'}
           value={text}
           onChangeText={setText}
           editable={!recording}
