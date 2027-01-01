@@ -8,6 +8,7 @@ import pg from 'pg';
 
 import { config } from './config.ts';
 import { addDemoDocuments, laterDocuments } from './demo-documents.ts';
+import { refreshDemo } from './demo-refresh.ts';
 import { withoutPsql } from './seed-files.ts';
 
 // The direct address where there is one (Neon's pooler can lose session settings between queries).
@@ -67,7 +68,9 @@ try {
     if (await one('SELECT 1 AS ok FROM public.schema_migrations WHERE name = $1', [marker])) continue;
     await client.query('BEGIN');
     try {
-      await addDemoDocuments(client, undefined, only);
+      // A demo that still has the letter in Arabic starts afresh, as it does every night, with the one in English.
+      if (marker === 'seed_documents_knee' && await one(`SELECT 1 AS ok FROM public.schema_migrations WHERE name = 'seed_documents_arabic'`)) await refreshDemo(client, { onceADay: false });
+      else await addDemoDocuments(client, undefined, only);
       await client.query('INSERT INTO public.schema_migrations (name) VALUES ($1)', [marker]);
       await client.query('COMMIT');
     } catch (error) {

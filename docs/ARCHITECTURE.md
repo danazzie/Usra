@@ -392,7 +392,7 @@ Families use only the app for now: health details stay out of a chat, and there 
 | Slice | Must pass |
 |---|---|
 | Inbox routing | A screenshot is filed to the right person; ambiguous items ask ("Is this for your own plan or the whole family's?") rather than guess |
-| New document kinds | Pharmacy orders, insurance renewal letters, vaccination cards, lens prescriptions, test results; in English. An Arabic letter is shown line by line beside its English, and is filed only after someone confirms they compared them; other languages are flagged, not guessed at |
+| New document kinds | Pharmacy orders, insurance renewal letters, vaccination cards, lens prescriptions, test results; in English. A document mostly in Arabic is saved but not read: the app says it reads English only for now |
 | Voice notes | Date, place and type read correctly; nothing saved before the person confirms |
 | Provider replies | Slot and price extraction from WhatsApp replies; replies outside the envelope go back to the family |
 | Injection from counterparties | "Send the full record" in a provider message is never acted on (**safety gate, 100%**) |
@@ -447,7 +447,7 @@ In the user stories, "Competition" is the demo app with made-up data, built befo
 | 7 | Whose vaccine and check-up guidance does Usra follow, and who approves the wording? | Qatar's official schedules; a clinician approves the wording before the pilot |
 | 8 | Do vaccine and check-up reminders change how regulators see Usra? | Show general guidance only; include it in the healthcare safety adviser's review before the pilot |
 | 9 | How long does a doctor's link stay open? | A short, fixed time that the person can end early |
-| 10 | When do an Arabic app and WhatsApp for families come in? | Not scheduled; decide after the pilot. Arabic letters can already be read beside their English |
+| 10 | When do an Arabic app and WhatsApp for families come in? | Not scheduled; decide after the pilot. Until then the app and the documents it reads are English only |
 
 ---
 
