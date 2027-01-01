@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Turns the app's fonts (Lora, Instrument Sans; both SIL Open Font License) into plain outlines for
-server/src/photos, so a server with no fonts installed can draw a letter. Needs fonttools.
+server/photo-maker, so a computer without them can draw a letter. Needs fonttools.
   python3 scripts/glyphs.py"""
 import json, pathlib
 from fontTools.pens.recordingPen import DecomposingRecordingPen
@@ -32,6 +32,6 @@ for name, file in faces.items():
                 path.append([{'moveTo': 'M', 'lineTo': 'L', 'curveTo': 'C', 'closePath': 'Z', 'endPath': 'Z'}[op], *(round(v * k) for p in pts for v in p)])
         face[ch] = [round(glyphs[g].width * k), ''.join(c[0] + ' '.join(map(str, c[1:])) for c in path)]
     out[name] = face
-target = root / 'server/src/photos/glyphs.json'
+target = root / 'server/photo-maker/glyphs.json'
 target.write_text(json.dumps(out, ensure_ascii=False, separators=(',', ':')))
 print(target, target.stat().st_size // 1024, 'KB')

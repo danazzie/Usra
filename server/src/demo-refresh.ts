@@ -5,7 +5,7 @@
 //   by hand, as its owner    DATABASE_URL=… npm --prefix server run demo:refresh
 import type { ClientBase } from 'pg';
 
-import { addDemoDocuments, prepareDemoDocuments } from './demo-documents.ts';
+import { addDemoDocuments } from './demo-documents.ts';
 import { readSeed, withoutPsql } from './seed-files.ts';
 
 const TZ = 'Asia/Qatar';
@@ -36,7 +36,6 @@ export async function refreshDemo(db: ClientBase, { onceADay }: { onceADay: bool
   if (!done.has('seed')) throw new Error('This database has no demo family.');
   if (onceADay && done.get('demo_refresh')) return { refreshed: false };
 
-  if (done.has('seed_documents')) await prepareDemoDocuments(db);   // before anything is locked
   await db.query(forRefresh('demo_clear'));
   await db.query(forRefresh('demo_family'));
   await db.query(forRefresh('demo_history'));

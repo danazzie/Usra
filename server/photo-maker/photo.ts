@@ -1,7 +1,9 @@
 // Makes a demo document look like a phone photo of a printed page: a desk, the sheet at an angle with
 // its folds and shadow, uneven light and camera grain. Nothing is downloaded and no image model is used:
-// letters are drawn from their own text, so names, doses and dates are exact and can change every day.
-// The same document on the same day gives the same picture, so adding it twice is still noticed.
+// letters are drawn from their own text, so names, doses and dates are exact. Run by hand (cli.ts); the
+// app only ever uses the saved photos.
+import sharp from 'sharp';
+
 import { setPage, type Look } from './layout.ts';
 import { dice, perspective, Sheet, type Point } from './sheet.ts';
 
@@ -65,35 +67,13 @@ function desk(kind: Desk, W: number, H: number, key: string) {
   return px;
 }
 
-const made = new Map<string, Promise<Buffer>>();
-/** A JPEG of the document. Kept for the life of the process: there are a few a day. */
-export function photoOf(key: string, text: string): Promise<Buffer> {
+/** A JPEG of the document. */
+export async function photoOf(key: string, text: string) {
   if (!Object.hasOwn(shots, key)) throw new Error(`No look for "${key}": add one to shots`);
-  const name = `${key}\n${text}`;
-  let photo = made.get(name);
-  if (!photo) {
-    if (made.size > 40) made.clear();
-    photo = take(key, text, shots[key]);
-    photo.catch(() => made.delete(name));
-    made.set(name, photo);
-  }
-  return photo;
-}
-
-export type DemoFile = { data: Buffer; type: 'image/jpeg' | 'text/plain'; ext: 'jpg' | 'txt' };
-/** The file to store: the photo, or the plain text should a photo ever fail, so the demo always has its documents. */
-export async function demoFile(key: string, text: string): Promise<DemoFile> {
-  try {
-    return { data: await photoOf(key, text), type: 'image/jpeg', ext: 'jpg' };
-  } catch (error) {
-    console.error(`photo of ${key}:`, error);
-    return { data: Buffer.from(text, 'utf8'), type: 'text/plain', ext: 'txt' };
-  }
+  return take(key, text, shots[key]);
 }
 
 async function take(key: string, text: string, shot: Shot) {
-  // Loaded only when a photo is made, so the server starts even where sharp is missing.
-  const { default: sharp } = await import('sharp');
   const [w, h] = shot.size, wide = w > h;
   const [W, H] = wide ? [1600, 1200] : [1200, 1600], r = dice(key);
   // The sheet, turned a little and further away at the top, as when a phone is held over a table.

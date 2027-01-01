@@ -32,18 +32,16 @@ after(async () => {
   await closeDb();
 });
 
-test('every finding quotes its document word for word, on any day', () => {
-  for (const today of ['2027-01-01', '2027-02-28', '2028-02-29', '2027-12-31']) {
-    for (const d of demoDocuments(today)) {
-      for (const f of d.found) assert.ok(d.text.includes(f.quote), `${d.key}: ${f.quote}`);
-      assert.deepEqual(wrongWeekdays(d.text, today), [], d.key);
-      assert.match(d.text, /\(DEMO/, `${d.key} says it is made up`);
-    }
+test('every finding quotes its document word for word', () => {
+  for (const d of demoDocuments) {
+    for (const f of d.found) assert.ok(d.text.includes(f.quote), `${d.key}: ${f.quote}`);
+    assert.deepEqual(wrongWeekdays(d.text, '2027-01-03'), [], d.key);
+    assert.match(d.text, /\(DEMO/, `${d.key} says it is made up`);
   }
 });
 
 test('the demo documents are there, with their files, and can be found by a question', async () => {
-  const items = (await admin.query(`SELECT title, status, object_key, content_sha256 FROM usra.inbox_items WHERE title = ANY($1)`, [demoDocuments('2027-01-01').map((d) => d.title)])).rows;
+  const items = (await admin.query(`SELECT title, status, object_key, content_sha256 FROM usra.inbox_items WHERE title = ANY($1)`, [demoDocuments.map((d) => d.title)])).rows;
   assert.ok(items.length >= 9);
   const lab = items.find((i) => i.title.startsWith('Lab report'))!;
   assert.deepEqual(createHash('sha256').update(await readStored(lab.object_key)).digest(), lab.content_sha256);

@@ -9,7 +9,7 @@ import { addDays } from '../dates.ts';
 import { asUser, type Db } from '../db.ts';
 import { bad, notFound } from '../errors.ts';
 import { can, listPeople } from '../people.ts';
-import { demoFile } from '../photos/index.ts';
+import { demoPhoto } from '../demo-photos.ts';
 import { samples, type SampleId } from '../samples.ts';
 import { afterReply } from '../background.ts';
 import { deleteStored, extensionFor, fileLink, saveFile, sha256 } from '../storage.ts';
@@ -126,9 +126,7 @@ inboxRoutes.post('/sample', async (c) => {
   if (!parsed.success) throw bad('Unknown sample.');
   const sample = samples[parsed.data.sample];
   const userId = c.get('userId');
-  const tz = await asUser(userId, async (db) => (await myHousehold(db, userId)).timezone);
-  const { data, type, ext } = await demoFile(parsed.data.sample, sample.text(localDate(new Date(), tz)));
-  const result = await addDocument(userId, { data, type, name: sample.filename.replace(/jpg$/, ext) }, 'app_upload', null);
+  const result = await addDocument(userId, { data: await demoPhoto(parsed.data.sample), type: 'image/jpeg', name: sample.filename }, 'app_upload', null);
   return c.json(result, 'id' in result ? 201 : 200);
 });
 
