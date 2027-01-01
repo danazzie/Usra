@@ -52,7 +52,12 @@ function Original({ doc }: { doc: InboxDetail }) {
   const [open, setOpen] = useState(doc.state !== 'filed');
   if (!url) return null;
   if (doc.contentType.startsWith('image/')) {
-    return <Image source={{ uri: url }} accessibilityLabel="The document" contentFit="contain" style={{ width: '100%', height: 320, borderRadius: 14, backgroundColor: colors.artBackground }} />;
+    return (
+      <PressableFeedback onPress={() => Linking.openURL(url)} accessibilityRole="button" accessibilityLabel="Open the photo full size" style={{ borderRadius: 14 }}>
+        <Image source={{ uri: url }} accessibilityLabel="The document" contentFit="contain" style={{ width: '100%', height: 380, borderRadius: 14, backgroundColor: colors.artBackground }} />
+        <Text className="pt-2 text-center font-semibold text-[13px] text-wine">Open full size</Text>
+      </PressableFeedback>
+    );
   }
   if (doc.contentType === 'application/pdf') {
     return (

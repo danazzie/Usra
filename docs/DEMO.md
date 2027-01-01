@@ -6,7 +6,7 @@ Everything here is fictional: the family, clinics, pharmacy and insurer. Clinics
 
 1. **Sign in.** Enter `sara@usra-demo.test`. The 6-digit code appears in the server's window on the Mac.
 2. **Today.** Three things need Sara's OK: Omar's dental check-up, her contact lenses and baby Layla's 12-month vaccines. Open **See week** to see everyone's calendar.
-3. **Add a document.** Tap **Ask Usra or add a document → Try a sample → Omar's eyesight check letter**. In a few seconds Usra shows what it found, each item with the exact words from the letter. Untick anything you don't want, then **File these**. The appointment is now in the calendar.
+3. **Add a document.** Tap **Ask Usra or add a document → Try a sample → Omar's eyesight check letter**. The letter appears as a phone photo (tap it for full size), and in a few seconds Usra shows what it found, each item with the exact words from the letter. Untick anything you don't want, then **File these**. The appointment is now in the calendar.
 4. **Ask Usra.** In the Usra tab, ask "What should Omar bring to his eye check?". The answer shows the lines from the letter it used. Try also:
    - "Should Mama take her Amlodipine at night?" → a question for a pharmacist, with what the record holds.
    - "Omar can't breathe" → call 999, nothing else.
