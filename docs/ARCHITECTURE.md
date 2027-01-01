@@ -463,7 +463,7 @@ Sections 1–11 describe where Usra is going. This section describes what runs i
 | Parsing | [`server/src/rag/parse.ts`](../server/src/rag/parse.ts) | PDF (unpdf), Word (mammoth), HTML, plain text |
 | Multimodality | [`server/src/agents/reader.ts`](../server/src/agents/reader.ts) | Claude reads photos and scans; its reading becomes searchable text |
 | Tracing | LangSmith project `usra-mvp` | Every Claude call, every search (as a retriever step) and every booking graph run |
-| Evals | [`EVALS.md`](../EVALS.md) | 81 golden cases in three sets, automated metrics and LLM-judge metrics, A/B experiments |
+| Evals | [`EVALS.md`](../EVALS.md) | 89 golden cases in three sets, automated metrics and LLM-judge metrics, A/B experiments |
 
 ### 12.1 The booking agent (LangGraph)
 
@@ -534,6 +534,7 @@ Not yet tried: a reranker, a larger embedding model, and query rewriting.
 | Job | Model and setting | Why |
 |---|---|---|
 | Chat answers | Claude Opus 5.5, effort low | Quality on refusals and citations. The rules and the family record are prompt-cached, so a second question pays a twentieth for them |
+| Chat answers on the public demo | Claude Sonnet 5.5, effort low | Half the price; passed all 42 chat cases (EVALS.md). Limited per day and in total (`server/src/live-chat.ts`) |
 | Reading documents | Claude Opus 5.5, effort medium | Handwriting, blur and conflicting doses need the strongest reader. Measured in EVALS.md |
 | Judging evals | Claude Sonnet 5.5 | Agreed with Opus on 93% at half the price. Haiku 5.5 was too unreliable (EVALS.md) |
 | Embeddings | multilingual-e5-small, local | Free, private and fast enough |

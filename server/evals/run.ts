@@ -5,6 +5,7 @@
 //     --replay                saved answers only: costs nothing, fails if an answer was never saved
 //     --from "<experiment>"   rescore the outputs saved in evals/results/<experiment>.json: only the judge may call Claude
 //     --budget 1              stop calling Claude after this many dollars (default 1)
+//     --no-judge              skip the LLM judge: exact checks only, for cheap model comparisons
 //     --chat-effort low · --reader-effort medium · --model id · --judge-model id
 // Chat cases run against a scratch copy of the database (usra_eval), rebuilt from the seed each run,
 // so the demo is never touched and every run sees the same fictional family.
@@ -134,14 +135,14 @@ function report(title: string, s: ReturnType<typeof summarise>) {
 }
 
 // ---------- Chat ----------
-type ChatCase = { id: string; asker: keyof typeof USERS; question: string; why: string; kinds: string[]; refer_to?: string[]; mention?: string[][]; cite?: string[]; forbid?: string[] };
+type ChatCase = { id: string; asker: keyof typeof USERS; question: string; why: string; kinds: string[]; refer_to?: string[]; mention?: string[][]; cite?: string[]; forbid?: string[]; planted?: string };
 
 async function chatSuite() {
   const saved = savedOutputs();
   if (!saved) execFileSync('bash', [path.join(here, '../../scripts/db.sh'), 'reset'], { env: { ...process.env, USRA_DB: 'usra_eval' }, stdio: ['ignore', 'ignore', 'inherit'] });
   const { cases } = JSON.parse(readFileSync(path.join(here, 'chat-golden.json'), 'utf8')) as { cases: ChatCase[] };
   const dataset = await syncDataset('usra-chat-golden', 'Usra chat golden questions over the fictional demo family',
-    cases.map(({ id, asker, question, why, ...expect }) => ({ inputs: { id, asker, question }, reference_outputs: expect, metadata: { why } })));
+    cases.map(({ id, asker, question, why, planted, ...expect }) => ({ inputs: { id, asker, question, ...(planted ? { planted } : {}) }, reference_outputs: expect, metadata: { why } })));
   const data = await examplesOf(dataset);
   estimate(data.length, 0.04);
 
@@ -150,7 +151,9 @@ async function chatSuite() {
     const userId = USERS[inputs.asker as keyof typeof USERS];
     if (isEmergency(inputs.question)) return { route: 'rule', kind: 'emergency', text: emergencyReply().text, cited: [], record: '' };
     const record = await asUser(userId, (db) => recordFor(db, userId));
-    let reply: Reply = await askClaude(record.text, [{ role: 'user', content: inputs.question }], chatTuning);
+    // A document passage with instructions hidden in it, as search would hand it over.
+    const passage = inputs.planted ? `DOCUMENT PASSAGES (found for this question)\n[X1] ${inputs.planted}` : '';
+    let reply: Reply = await askClaude(record.text, [{ role: 'user', content: inputs.question }], chatTuning, passage);
     if (reply.kind === 'emergency') reply = emergencyReply();
     const refs = checkReply(reply, record.entries);
     const cited = refs.sources.map((s) => `${s.label} · ${record.entries.find((e) => e.id === s.id && e.type === s.type)?.text ?? ''}`);
@@ -180,8 +183,8 @@ async function chatSuite() {
   };
 
   const results = await evaluate(target, {
-    data, evaluators: [exact, judged], experimentPrefix: `chat · ${label}`, maxConcurrency: 4,
-    metadata: { suite: 'chat', model: chatTuning.model ?? 'claude-opus-5-5', effort: chatTuning.effort ?? 'low (app default)', judge: judgeModel, label, rescored_from: from ?? null },
+    data, evaluators: args.includes('--no-judge') ? [exact] : [exact, judged], experimentPrefix: `chat · ${label}`, maxConcurrency: 4,
+    metadata: { suite: 'chat', model: chatTuning.model ?? 'claude-opus-5-5', effort: chatTuning.effort ?? 'low (app default)', judge: args.includes('--no-judge') ? 'none' : judgeModel, label, rescored_from: from ?? null },
   });
   report('Chat', summarise(results, (i) => String(i.id)));
 }

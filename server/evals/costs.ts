@@ -63,7 +63,8 @@ if (process.argv.includes('--langsmith')) {
 // ---------- Asking a question ----------
 const chats = saved.filter((s) => s.model === MODEL && s.parsed_output && 'refer_to' in s.parsed_output);
 // Traces hold far more real answers than the saved ones, so their length is the better estimate.
-const tracedChats = traced.filter((t) => t.task === 'Ask a question');
+// Model comparisons are left out: this table is about the app's usual model.
+const tracedChats = traced.filter((t) => t.task === 'Ask a question' && !/haiku|sonnet/.test(t.project));
 const tracedN = tracedChats.reduce((n, t) => n + t.n, 0);
 const answer = tracedN ? tracedChats.reduce((sum, t) => sum + t.output * t.n, 0) / tracedN : mean(chats.map((s) => s.usage.output_tokens));
 const answerBasis = tracedN ? `answer length from ${tracedN} traced answers` : `answer length from ${chats.length} saved answers`;
