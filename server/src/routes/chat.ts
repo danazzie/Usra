@@ -2,16 +2,20 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 
 import { traceStep } from '../tracing.ts';
-import { askClaude, ChatError, emergencyReply, isEmergency, passagesFor, recordFor, type Entry, type Reply } from '../agents/concierge.ts';
+import { askClaude, ChatError, emergencyReply, isEmergency, passagesFor, recordFor, SYSTEM, type Entry, type Reply } from '../agents/concierge.ts';
 import type { AuthEnv } from '../auth.ts';
 import { asUser, type Db } from '../db.ts';
 import { addDays } from '../dates.ts';
 import { bad } from '../errors.ts';
+import { chatModel, demoNotice, holdFor, limitText } from '../live-chat.ts';
 import { can, listPeople } from '../people.ts';
 import { needsAttention, preventionFor } from './prevention.ts';
 import { calendar, localDate } from './week.ts';
 
 export const chatRoutes = new Hono<AuthEnv>();
+
+/** The answer format also goes to Claude and counts as input; about this long, rounded up. */
+const SCHEMA_CHARACTERS = 6000;
 
 const pretty = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
 
@@ -31,11 +35,11 @@ chatRoutes.get('/', async (c) => {
   const userId = c.get('userId');
   return c.json(await asUser(userId, async (db) => {
     const threadId = await latestThread(db, userId);
-    if (!threadId) return { threadId: null, messages: [] };
+    if (!threadId) return { threadId: null, messages: [], notice: demoNotice() };
     const rows = (await db.query(
       `SELECT * FROM (SELECT id, role, content, refs, created_at FROM usra.chat_messages WHERE thread_id = $1 ORDER BY created_at DESC LIMIT 40) m
        ORDER BY created_at`, [threadId])).rows;
-    return { threadId, messages: rows.map(messageOut) };
+    return { threadId, messages: rows.map(messageOut), notice: demoNotice() };
   }));
 });
 
@@ -89,8 +93,23 @@ const sendMessageRun = async (userId: string, text: string, fresh: boolean, ask 
     entries = [...record.entries, ...passages.entries];
     // The API wants the conversation to start with the person, so drop a leading answer.
     while (history[0]?.role === 'assistant') history.shift();
-    reply = await ask(record.text, history, {}, passages.text);
-    model = 'claude-opus-5-5';
+    const wanted = chatModel();
+    const hold = await holdFor(userId, wanted, SYSTEM.length + record.text.length + passages.text.length + JSON.stringify(history).length + SCHEMA_CHARACTERS);
+    if ('reached' in hold) {
+      reply = { kind: 'cannot_do', refer_to: null, text: limitText[hold.reached], sources: [], open: null };
+    } else {
+      let cost: number | null = null;
+      try {
+        reply = await ask(record.text, history, { model: wanted, onCost: (usd) => { cost = usd; } }, passages.text);
+      } catch (error) {
+        // Claude turned the request down (a wrong key, too busy): nothing was billed.
+        if (cost === null && typeof (error as { status?: number }).status === 'number') cost = 0;
+        throw error;
+      } finally {
+        await hold.settle(cost);
+      }
+      model = wanted;
+    }
     if (reply.kind === 'emergency') reply = emergencyReply();
   }
   const refs = checkReply(reply, entries);

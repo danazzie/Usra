@@ -115,7 +115,8 @@ export type ChatMessage = {
   sources: ChatSource[];
   open: ChatSource | { type: 'week' | 'add' } | null;
 };
-export type ChatThread = { threadId: string | null; messages: ChatMessage[] };
+/** `notice`: shown above the chat in the public demo. */
+export type ChatThread = { threadId: string | null; messages: ChatMessage[]; notice?: string | null };
 export type HandlingItem = {
   id: string; group: 'needs_you' | 'in_progress' | 'watching'; title: string; note: string; personId: string | null; href: string;
 };

@@ -74,14 +74,15 @@ export const spend = { calls: 0, saved: 0, fake: 0, dollars: 0, savedDollars: 0 
 
 const costOf = (r: ClaudeResponse) => Number(usageMetadata(r.model, r.usage).total_cost ?? 0);
 
-async function cached<R extends ClaudeResponse>(params: Params, call: () => Promise<R>, fake?: () => unknown): Promise<R> {
+async function cached<R extends ClaudeResponse>(params: Params, call: () => Promise<R>, fake?: () => unknown, live = false): Promise<R> {
+  const faking = fakeClaude && !live;
   const file = `${cacheDir}${createHash('sha256').update(JSON.stringify(params)).digest('hex').slice(0, 24)}.json`;
-  if ((cacheMode() || fakeClaude) && existsSync(file)) {
+  if ((cacheMode() || faking) && existsSync(file)) {
     const r = JSON.parse(readFileSync(file, 'utf8')) as R;
     spend.saved++; spend.savedDollars += costOf(r);
     return r;
   }
-  if (fakeClaude) {
+  if (faking) {
     spend.fake++;
     return { model: 'fake', stop_reason: 'end_turn', usage: { input_tokens: 0, output_tokens: 0 }, parsed_output: fake?.() ?? null } as R;
   }
@@ -99,15 +100,15 @@ async function cached<R extends ClaudeResponse>(params: Params, call: () => Prom
 /**
  * Runs one Claude call as an "llm" step in the current trace.
  * `call` makes the request; `params` is what was asked, for the trace and the saved-answer key.
- * `fake` gives a stand-in answer for fake mode.
+ * `fake` gives a stand-in answer for fake mode; `live` calls Claude even then (src/live-chat.ts).
  */
-export function traceClaude<R extends ClaudeResponse>(name: string, params: Params, call: () => Promise<R>, fake?: () => unknown): Promise<R> {
-  const run = traceable(async (_request: Record<string, unknown>) => cached(params, call, fake), {
+export function traceClaude<R extends ClaudeResponse>(name: string, params: Params, call: () => Promise<R>, fake?: () => unknown, live = false): Promise<R> {
+  const run = traceable(async (_request: Record<string, unknown>) => cached(params, call, fake, live), {
     name,
     run_type: 'llm',
     metadata: {
       ls_provider: 'anthropic', ls_model_name: params.model, ls_max_tokens: params.max_tokens, effort: params.output_config?.effort,
-      saved_answers: cacheMode() ?? (fakeClaude ? 'fake' : 'off'),
+      saved_answers: cacheMode() ?? (fakeClaude && !live ? 'fake' : 'off'),
     },
     processOutputs: (r) => ({
       parsed_output: r.parsed_output ?? null,
@@ -125,7 +126,11 @@ export function traceClaude<R extends ClaudeResponse>(name: string, params: Para
 }
 
 /** Settings an eval or A/B experiment may change. The app always uses the defaults. */
-export type Tuning = { model?: string; effort?: 'low' | 'medium' | 'high' | 'xhigh' | 'max' };
+export type Tuning = {
+  model?: string; effort?: 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+  /** Told what the call cost, or null when the model that answered has no listed price. */
+  onCost?: (usd: number | null) => void;
+};
 
 /** A whole request (reading a document, answering a question) as one trace. Ids only in metadata. */
 export const traceStep = traceable;

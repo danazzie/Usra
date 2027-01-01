@@ -118,6 +118,9 @@ export function AskUsra({ focusKey }: { focusKey?: string }) {
   const messages = fresh ? [] : (thread.data?.messages ?? []).slice(-8);
   return (
     <View className="gap-3 px-5 pt-5">
+      {thread.data?.notice && (
+        <Text className="bg-soft px-4 py-3 text-start font-normal text-[13.5px] leading-[19px] text-ink-2" style={{ borderRadius: 14 }}>{thread.data.notice}</Text>
+      )}
       <View className="flex-row items-center gap-1 rounded-full bg-soft p-1.5">
         <PressableFeedback onPress={() => router.push('/add')} accessibilityRole="button" accessibilityLabel="Add a document" className="size-11 items-center justify-center rounded-full">
           <Icon name="attach" color={colors.ink2} />

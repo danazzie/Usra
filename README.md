@@ -2,7 +2,7 @@
 
 **Personal and family AI health concierge.** Usra files a family's health paperwork, keeps one timeline of everyone's care, and, after the family approves, contacts clinics, pharmacies, opticians and insurers on their behalf. It handles non-clinical coordination only: no diagnosis, triage, dosing or interpretation of results.
 
-**Try it: [usra-pi.vercel.app](https://usra-pi.vercel.app).** Sign in as `sara@usra-demo.test`; the code shows on the screen. The family, clinics and insurer are fictional, and the demo starts over every night, so please don't enter real health details. The live demo answers with canned text instead of calling Claude; to see real answers, run it on a Mac with your own API key (below). There is also a [clickable prototype](https://usra-pi.vercel.app/prototype).
+**Try it: [usra-pi.vercel.app](https://usra-pi.vercel.app).** Sign in as `sara@usra-demo.test`; the code shows on the screen. The family, clinics and insurer are fictional, and the demo starts over every night, so please don't enter real health details. Everyone who signs in shares the same chat. Reading documents is canned on the live demo, and the chat is too until real answers are switched on (see Deploy); to see everything for real, run it on a Mac with your own API key (below). There is also a [clickable prototype](https://usra-pi.vercel.app/prototype).
 
 ## What is here
 
@@ -54,6 +54,7 @@ To set it up once:
 3. In **Settings → Environment Variables**, add:
    - `USRA_EMBEDDINGS=off`. The 140 MB model doesn't fit in a function, so search uses keywords.
    - `USRA_FAKE_CLAUDE=1`. Nothing is spent. Instead, add `ANTHROPIC_API_KEY` for real reading and chat.
+   - For real chat answers within limits, keep `USRA_FAKE_CLAUDE=1` and add, for Production only, `USRA_LIVE_CHAT=1` and an `ANTHROPIC_API_KEY` made for the demo, with its own spending limit in the Anthropic Console. Reading documents stays canned. See [`server/src/live-chat.ts`](server/src/live-chat.ts) for the settings: 40 questions a day for everyone together (`USRA_CHAT_DAILY`), $4 in all (`USRA_CHAT_TOTAL_USD`), Sonnet 5.5 (`USRA_CHAT_MODEL`). When a limit is reached the chat says so; emergencies are still answered.
    - Optionally `LANGSMITH_TRACING`, `LANGSMITH_API_KEY` and `LANGSMITH_PROJECT`.
    - `CRON_SECRET`, Production only: a long random value (`openssl rand -hex 32`). It switches on the nightly refresh of the demo family, below.
 4. Redeploy.

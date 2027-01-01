@@ -13,6 +13,19 @@ Claude is used for two things: **reading a document** and **answering a question
 
 **A family's month: about $1.40**, assuming 8 documents and 12 conversations of 3 questions each. The habits are a guess, not data: change `FAMILY_MONTH` in `server/evals/costs.ts` to try others.
 
+## The public demo's chat
+
+On the live demo the chat uses Sonnet 5.5, half the price of Opus. Measured once, on 1 January 2027, with the full demo family and the same two questions:
+
+| | Opus 5.5 | Sonnet 5.5 |
+|---|---|---|
+| First question | 5.0¢ | **2.0¢** |
+| Follow-up, with document passages and the conversation so far | 1.7¢ | **0.8¢** |
+
+- **$4, the default limit, is about 200 first questions,** or about 110 chats of three questions.
+- **The most it can cost in a day is about 80¢** at these prices: 40 questions, each a first question.
+- **How the limit holds:** before each question the server sets aside the most it could cost, then replaces that with the real cost. A question that could pass the limit isn't sent.
+
 ## How to get these numbers
 
 ```bash
