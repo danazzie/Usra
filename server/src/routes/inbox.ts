@@ -184,7 +184,7 @@ inboxRoutes.get('/:id', async (c) => {
   if (!uuid.safeParse(id).success) throw notFound();
   return c.json(await asUser(userId, async (db) => {
     const h = await myHousehold(db, userId);
-    const r = await db.query(`SELECT ${summaryColumns}, i.content_sha256, i.file_deleted_at FROM usra.inbox_items i WHERE i.id = $1 AND i.status <> 'rejected'`, [id]);
+    const r = await db.query(`SELECT ${summaryColumns}, i.content_sha256, i.file_deleted_at, i.language, i.translation, i.translation_checked_at FROM usra.inbox_items i WHERE i.id = $1 AND i.status <> 'rejected'`, [id]);
     const item = r.rows[0];
     if (!item) throw notFound();
     const findings = (await db.query(
@@ -195,11 +195,15 @@ inboxRoutes.get('/:id', async (c) => {
       `SELECT t.id, t.source_extracted_item_id, t.status FROM usra.timeline_events t
        JOIN usra.extracted_items e ON e.id = t.source_extracted_item_id WHERE e.inbox_item_id = $1`, [id])).rows;
     const people = (await listPeople(db, userId)).filter((p) => can(p, 'view_documents'));
+    // Another language: each finding's own words, next to the same line in English.
+    const lines = (item.translation ?? []) as { original: string; english: string }[];
+    const inEnglish = (quote: string) => lines.find((l) => l.original.includes(quote) || quote.includes(l.original))?.english ?? null;
     const approved = findings.some((f) => f.review_status === 'approved');
     return {
       ...summary(item, h.timezone),
+      language: item.language as string, translation: item.translation as { original: string; english: string }[] | null, translationChecked: !!item.translation_checked_at,
       file: item.file_deleted_at ? null : fileLink(id, userId),
-      findings: findings.map((f) => ({ ...findingOut(f), eventId: events.find((e) => e.source_extracted_item_id === f.id)?.id ?? null })),
+      findings: findings.map((f) => ({ ...findingOut(f), quoteEnglish: inEnglish(f.source_quote), eventId: events.find((e) => e.source_extracted_item_id === f.id)?.id ?? null })),
       owners: people.map((p) => ({ id: p.id, name: p.name, label: p.label })),
       canMove: !approved,
     };
@@ -271,12 +275,12 @@ inboxRoutes.post('/:id/file', async (c) => {
   const userId = c.get('userId');
   const id = c.req.param('id');
   if (!uuid.safeParse(id).success) throw notFound();
-  const parsed = z.object({ choices: z.array(Choice).max(100), calendar: z.boolean().default(true) }).safeParse(await c.req.json().catch(() => null));
+  const parsed = z.object({ choices: z.array(Choice).max(100), calendar: z.boolean().default(true), translationChecked: z.boolean().default(false) }).safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) throw bad('Something in your changes isn’t right. Check the dates and times.');
 
   const created = await asUser(userId, async (db) => {
     const r = await db.query(
-      `SELECT i.household_id, i.person_id, i.status, i.medical_field, to_char(i.document_date, 'YYYY-MM-DD') AS document_date, h.timezone
+      `SELECT i.household_id, i.person_id, i.status, i.medical_field, i.translation IS NOT NULL AND i.translation_checked_at IS NULL AS unchecked, to_char(i.document_date, 'YYYY-MM-DD') AS document_date, h.timezone
        FROM usra.inbox_items i JOIN usra.households h ON h.id = i.household_id WHERE i.id = $1`, [id]);
     const item = r.rows[0];
     if (!item) throw notFound();
@@ -284,6 +288,10 @@ inboxRoutes.post('/:id/file', async (c) => {
     const person = (await listPeople(db, userId)).find((p) => p.id === item.person_id);
     if (!person || !can(person, 'manage_timeline')) throw bad(`Only someone who manages ${person?.name ?? 'their'} record can file this.`);
 
+    if (item.unchecked) {
+      if (!parsed.data.translationChecked) throw bad('Compare the English with the original first, or ask someone who reads it.');
+      await db.query(`UPDATE usra.inbox_items SET translation_checked_at = now(), translation_checked_by_user_id = $2 WHERE id = $1`, [id, userId]);
+    }
     const pending = (await db.query(`SELECT * FROM usra.extracted_items WHERE inbox_item_id = $1 AND review_status = 'pending'`, [id])).rows;
     const today = localDate(new Date(), item.timezone);
     let events = 0, facts = 0;

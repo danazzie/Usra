@@ -7,6 +7,7 @@ import type { PersonRecord } from '@/api/types';
 import { FactForm } from '@/components/conditions';
 import { DateField } from '@/components/date-field';
 import { useOrder } from '@/components/order';
+import { RepeatOrder } from '@/components/repeat-order';
 import { ActionButton } from '@/components/screen';
 import { TextButton } from '@/components/small-button';
 import { InlineError } from '@/components/states';
@@ -151,6 +152,7 @@ export function Medicines({ record }: { record: PersonRecord }) {
             <View className="-mt-2 pb-1"><TextButton label={order.isPending && order.variables.supplyId === r.id ? 'Opening…' : r.supply.order.taskId ? 'See the order' : 'Order more'} hint={`${r.supply.order.taskId ? 'See the order for' : 'Order more'} ${r.title}`} onPress={() => !order.isPending && order.mutate({ personId: id, supplyId: r.id })} /></View>
           )}
           {order.isError && order.variables.supplyId === r.id && <View className="pb-3"><InlineError error={order.error} /></View>}
+          {r.supply && open !== r.id && <RepeatOrder personId={id} supply={r.supply} />}
           {open === r.id && r.form}
         </View>
       ))}

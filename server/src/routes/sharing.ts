@@ -185,6 +185,16 @@ const said: Record<string, { text: string; privacy?: true }> = {
   'action.declined': { text: 'Said no to a request' },
   'action.snoozed': { text: 'Put a request off until later' },
   'action.stopped': { text: 'Stopped a request' },
+  'task.help_asked': { text: 'Asked a person at Usra to help', privacy: true },
+  'task.help_ended': { text: 'Stopped asking Usra’s team for help' },
+  'ops.claimed': { text: 'Started helping with a task', privacy: true },
+  'ops.opened_details': { text: 'Looked at the date of birth and insurance number', privacy: true },
+  'ops.suggested': { text: 'Suggested a time' },
+  'ops.replied': { text: 'Wrote to you about a task' },
+  'repeat.stopped': { text: 'Stopped a repeat order' },
+  'form.filled': { text: 'Filled in a form from the record', privacy: true },
+  'simple.on': { text: 'Turned on the simple page', privacy: true },
+  'simple.off': { text: 'Turned off the simple page', privacy: true },
   'task.started': { text: 'Asked Usra to arrange something' },
   'passport.allergies_changed': { text: 'Changed the allergies' },
   'passport.fact_added': { text: 'Added something to the record' },
@@ -216,7 +226,7 @@ sharingRoutes.get('/:id/activity', async (c) => {
     const person = await mine(db, userId, c.req.param('id'));
     const rows = (await db.query(
       `SELECT e.id, e.occurred_at, e.actor_kind, e.actor_user_id, e.action, e.object_id, u.display_name AS actor,
-              coalesce(s.recipient_label, h.helper_label, cp.name, g.display_name, i.title, t.title) AS about, e.details->'discloses' AS discloses
+              coalesce(s.recipient_label, h.helper_label, cp.name, g.display_name, i.title, t.title, k.title, e.details->>'form') AS about, e.details->>'reason' AS reason, e.details->'discloses' AS discloses
        FROM usra.audit_events e
        LEFT JOIN usra.users u ON u.id = e.actor_user_id
        LEFT JOIN usra.document_shares s ON e.object_type = 'document_share' AND s.id::text = e.object_id
@@ -226,6 +236,7 @@ sharingRoutes.get('/:id/activity', async (c) => {
        LEFT JOIN usra.users g ON e.action LIKE 'access.%' AND g.id::text = e.object_id
        LEFT JOIN usra.inbox_items i ON e.object_type = 'inbox_item' AND i.id::text = e.object_id
        LEFT JOIN usra.timeline_events t ON e.object_type = 'timeline_event' AND t.id::text = e.object_id
+       LEFT JOIN usra.tasks k ON e.object_type = 'task' AND k.id::text = e.object_id
        WHERE e.person_id = $1 AND e.action = ANY($2) ORDER BY e.occurred_at DESC, e.id DESC LIMIT 200`, [person.id, only])).rows;
     const items: { id: string; at: string; who: string; text: string; about: string | null; shared: string[] }[] = [];
     let last: (typeof rows)[number] | undefined;
@@ -236,8 +247,8 @@ sharingRoutes.get('/:id/activity', async (c) => {
       last = r;
       if (same) continue;
       items.push({
-        id: String(r.id), at: r.occurred_at, text: said[r.action].text, about: r.about ?? null,
-        who: r.actor_kind === 'agent' ? 'Usra' : r.actor_kind === 'user' ? (r.actor_user_id === userId ? 'You' : r.actor ?? 'Someone') : 'Through the link',
+        id: String(r.id), at: r.occurred_at, text: said[r.action].text, about: [r.about, r.reason ? `Reason: ${r.reason}` : null].filter(Boolean).join(' · ') || null,
+        who: r.actor_kind === 'agent' ? 'Usra' : r.actor_kind === 'ops' ? 'A person at Usra' : r.actor_kind === 'user' ? (r.actor_user_id === userId ? 'You' : r.actor ?? 'Someone') : 'Through the link',
         shared: r.action === 'action.approved' ? r.discloses ?? [] : [],
       });
     }

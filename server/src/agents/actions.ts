@@ -6,6 +6,8 @@ import { randomInt } from 'node:crypto';
 import type { Db } from '../db.ts';
 import { addDays } from '../dates.ts';
 import { calendar, localDate, localTime, type CalendarItem } from '../routes/week.ts';
+import { askInsurer, insurerAnswers } from './preapproval.ts';
+import { insideStandingOrder, runRepeats, startRepeat } from './repeat.ts';
 
 export const TZ = 'Asia/Qatar';
 const at = (day: string, time: string) => new Date(`${day}T${time}:00+03:00`);   // Qatar has no daylight saving
@@ -14,6 +16,9 @@ export const spoken = (d: Date) => {
   const [h, m] = localTime(d, TZ).split(':').map(Number);
   return `${day}, ${((h + 11) % 12) + 1}:${String(m).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`;
 };
+
+/** "Eyesight check" inside a sentence is "eyesight check", but "MRI scan" keeps its capitals. */
+export const lowerFirst = (s: string) => (/^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s);
 
 export type Slot = { id: string; startsAt: Date; endsAt: Date; clash: string | null };
 export type Option = {
@@ -109,7 +114,7 @@ export async function draftBooking(db: Db, task: { id: string; household_id: str
   const row = (await db.query(
     `INSERT INTO usra.actions (household_id, person_id, task_id, counterparty_id, channel, kind, payload, discloses, purpose)
      VALUES ($1, $2, $3, $4, 'online_booking', 'book', $5, $6, $7) RETURNING id`,
-    [task.household_id, task.person_id, task.id, slot.cid, payload, discloses, `Book ${task.need.toLowerCase()} for ${name}, ${spoken(slot.starts_at)}.`])).rows[0];
+    [task.household_id, task.person_id, task.id, slot.cid, payload, discloses, `Book ${lowerFirst(task.need)} for ${name}, ${spoken(slot.starts_at)}.`])).rows[0];
   return row.id as string;
 }
 
@@ -120,9 +125,9 @@ const answersDifferently: Record<string, { minutesLater: number; price: string }
   'al-waab-smile': { minutesLater: 15, price: 'QAR 150' },
   'west-bay-family': { minutesLater: 15, price: 'QAR 200' },
 };
-const plainName = (name: string) => name.replace(' (demo)', '');
+export const plainName = (name: string) => name.replace(' (demo)', '');
 
-const turn = (db: Db, a: { household_id: string; id: string }, direction: 'out' | 'in' | 'note', content: string) =>
+export const turn = (db: Db, a: { household_id: string; id: string }, direction: 'out' | 'in' | 'note', content: string) =>
   db.query(`INSERT INTO usra.conversation_turns (household_id, action_id, direction, content) VALUES ($1, $2, $3, $4)`, [a.household_id, a.id, direction, content]);
 
 /**
@@ -135,7 +140,8 @@ export async function execute(db: Db, userId: string, actionId: string): Promise
   if (!a || a.state !== 'approved') return 'refused';
   const ok = (await db.query(
     `SELECT 1 FROM usra.approvals WHERE action_id = $1 AND payload_sha256 = $2 AND decision = 'approved'`, [a.id, a.payload_sha256])).rowCount;
-  if (!ok) {
+  // AP8: a repeat order needs no new yes while it stays inside the one the family approved.
+  if (!ok && !(await insideStandingOrder(db, userId, a))) {
     await turn(db, a, 'note', 'Not sent: what was approved no longer matches. Usra will ask again.');
     await db.query(`UPDATE usra.actions SET state = 'failed' WHERE id = $1`, [a.id]);
     return 'refused';
@@ -146,6 +152,8 @@ export async function execute(db: Db, userId: string, actionId: string): Promise
 
   if (a.kind === 'change' || a.kind === 'cancel') return changeBooking(db, a, set, task);
   if (a.kind === 'order') return placeOrder(db, a, set, task);
+  if (a.kind === 'preapproval') return askInsurer(db, a, set, task);
+  if (a.kind === 'repeat') return startRepeat(db, userId, a, set, task);
 
   if (a.kind === 'book') {
     const when = new Date(p.starts_at);
@@ -206,8 +214,8 @@ export async function execute(db: Db, userId: string, actionId: string): Promise
   return 'refused';
 }
 
-type ActionRow = { id: string; household_id: string } & Record<string, any>;
-type SetState = (state: string, result?: object) => Promise<unknown>;
+export type ActionRow = { id: string; household_id: string } & Record<string, any>;
+export type SetState = (state: string, result?: object) => Promise<unknown>;
 
 /** AP6: the clinic's answer is not what was approved, so nothing is booked and a new request waits for a new yes. */
 async function askAgain(db: Db, a: ActionRow, when: Date, price: string) {
@@ -221,7 +229,7 @@ async function askAgain(db: Db, a: ActionRow, when: Date, price: string) {
     `INSERT INTO usra.actions (household_id, person_id, task_id, counterparty_id, channel, kind, payload, discloses, purpose, created_at)
      VALUES ($1, $2, $3, $4, $5, 'book', $6, $7, $8, clock_timestamp()) RETURNING id`,
     [a.household_id, a.person_id, a.task_id, a.counterparty_id, a.channel, { ...p, starts_at: when.toISOString(), price, agreed: { after: a.id, changes } }, a.discloses,
-     `${clinic} changed the time and the price. Book ${p.need.toLowerCase()} for ${p.for.name}, ${spoken(when)}, ${price}.`])).rows[0];
+     `${clinic} changed the time and the price. Book ${lowerFirst(p.need)} for ${p.for.name}, ${spoken(when)}, ${price}.`])).rows[0];
   await db.query(`UPDATE usra.actions SET state = 'failed', result = result || $2 WHERE id = $1`, [a.id, { problem: 'clinic_changed', replaced_by: next.id }]);
 }
 
@@ -248,7 +256,7 @@ export async function draftBookingChange(db: Db, task: ChangeTask, booking: Book
     action: `${kind}_booking`, to: booking.counterparty_id, event_id: task.source_event_id, reference: booking.reference, need: booking.need, for: { name },
     from: event.starts_at.toISOString(), old_slot_id: booking.slot_id, bring: booking.bring, ...(slot ? { starts_at: slot.starts_at.toISOString(), slot_id: slot.id } : {}),
   };
-  const purpose = slot ? `Move ${booking.need.toLowerCase()} for ${name} from ${spoken(event.starts_at)} to ${spoken(slot.starts_at)}.` : `Cancel ${booking.need.toLowerCase()} for ${name}, ${spoken(event.starts_at)}.`;
+  const purpose = slot ? `Move ${lowerFirst(booking.need)} for ${name} from ${spoken(event.starts_at)} to ${spoken(slot.starts_at)}.` : `Cancel ${lowerFirst(booking.need)} for ${name}, ${spoken(event.starts_at)}.`;
   await db.query(`UPDATE usra.actions SET state = 'declined' WHERE task_id = $1 AND state = 'awaiting_approval'`, [task.id]);
   return (await db.query(
     `INSERT INTO usra.actions (household_id, person_id, task_id, counterparty_id, channel, kind, payload, discloses, purpose)
@@ -321,7 +329,7 @@ async function placeOrder(db: Db, a: ActionRow, set: SetState, task: (status: st
   let day = addDays(localDate(new Date(), TZ), 2);
   if (new Date(`${day}T12:00:00Z`).getUTCDay() === 5) day = addDays(day, 1);   // no deliveries on Friday
   const from = at(day, '14:00'), to = at(day, '16:00');
-  await turn(db, a, 'out', `Repeat order for ${p.for.name}: ${p.item}, ${p.pack}, the same as last time. Please check the prescription before sending it.`);
+  await turn(db, a, 'out', `Repeat order for ${p.for.name}: ${p.item}, ${p.pack}, ${p.agreed ? `QAR ${p.price}, as you told us` : 'the same as last time'}. Please check the prescription before sending it.`);
   await turn(db, a, 'in', `Thank you. The prescription on file is valid. Order ${orderRef}, delivered ${spoken(from)} to ${spoken(to).split(', ')[1]}. Please pay the courier.`);
   await db.query(
     `INSERT INTO usra.deliveries (household_id, person_id, counterparty_id, title, order_ref, address_label, window_start, window_end, supply_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
@@ -347,12 +355,14 @@ export async function draftFromOffer(db: Db, callId: string, offer: string, pers
   return row.id as string;
 }
 
-/** Calls whose time has come, for the people this user can see. Run on read: nothing waits in memory. */
+/** Calls, insurers' answers and repeat orders whose time has come, for the people this user can see. Run on read: nothing waits in memory. */
 export async function runDue(db: Db, userId: string) {
   const due = (await db.query(
     `SELECT a.id FROM usra.actions a JOIN usra.approvals p ON p.action_id = a.id AND p.payload_sha256 = a.payload_sha256 AND p.decision = 'approved'
      WHERE a.state = 'approved' AND a.kind = 'call' AND a.scheduled_for <= now()`)).rows;
   for (const d of due) await execute(db, userId, d.id);
+  await insurerAnswers(db);
+  await runRepeats(db, userId);
 }
 
 /** MS5: where an order is, worked out from the courier's window (simulated). */

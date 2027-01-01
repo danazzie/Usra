@@ -53,7 +53,7 @@ export default function SignInScreen() {
             />
             <InlineError error={send.error} />
             <View className="mt-6 flex-row"><ActionButton label={send.isPending ? 'Sending…' : 'Send code'} busy={send.isPending} onPress={() => send.mutate()} /></View>
-            <Text className="mt-6 text-start font-normal text-[13.5px] leading-5 text-ink-3">Demo family: sara@usra-demo.test or mama@usra-demo.test. On the web demo the code shows on the next screen; on the Mac it appears in the server’s window.</Text>
+            <Text className="mt-6 text-start font-normal text-[13.5px] leading-5 text-ink-3">Demo family: sara@usra-demo.test or mama@usra-demo.test. Usra’s own team: operator@usra-demo.test. On the web demo the code shows on the next screen; on the Mac it appears in the server’s window.</Text>
           </>
         ) : (
           <>

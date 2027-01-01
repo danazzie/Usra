@@ -90,7 +90,7 @@ personRoutes.get('/:id', async (c) => {
     const upcoming = (await calendar(db, userId, today, until)).filter((i) => i.personId === person.id && !i.past);
 
     const supplyRows = (await db.query(
-      `SELECT id, kind, name, directions_as_written, unit, quantity, runs_out_on, expires_on, status
+      `SELECT id, kind, name, directions_as_written, unit, quantity, use_per_day, runs_out_on, expires_on, status
        FROM usra.supplies WHERE person_id = $1 AND status <> 'stopped' ORDER BY name`, [person.id])).rows;
     const orders = await orderStates(db, supplyRows.map((s) => s.id));
     const supplies = supplyRows.map((s) => ({
@@ -99,7 +99,8 @@ personRoutes.get('/:id', async (c) => {
       expiresOn: s.expires_on ? localDate(s.expires_on, 'Asia/Qatar') : null,
       paused: s.status === 'paused',
       // MS4: only medicines, and only for someone who may ask.
-      canOrder: s.kind === 'medicine' && s.status === 'active' && can(person, 'request_actions'), order: orders.get(s.id) ?? { taskId: null, comingAt: null },
+      canOrder: s.kind === 'medicine' && s.status === 'active' && can(person, 'request_actions'), order: orders.get(s.id)!,
+      canRepeat: s.kind === 'medicine' && s.status === 'active' && s.use_per_day !== null && can(person, 'request_actions'),
     }));
 
     const documents = can(person, 'view_documents') ? (await db.query(
@@ -126,7 +127,7 @@ personRoutes.get('/:id', async (c) => {
         validUntil: coverage.valid_until ? localDate(coverage.valid_until, 'Asia/Qatar') : null,
       },
       access: accessPoints(person, all),
-      canEdit: can(person, 'manage_timeline'),
+      canEdit: can(person, 'manage_timeline'), canRequest: can(person, 'request_actions'),
     };
   }));
 });
