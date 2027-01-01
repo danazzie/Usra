@@ -5,6 +5,7 @@ import { Text, View } from 'react-native';
 import { api } from '@/api/client';
 import type { Reminder } from '@/api/types';
 import { Avatar } from '@/components/avatar';
+import { useOrder } from '@/components/order';
 import { Pill, TextButton } from '@/components/small-button';
 import { InlineError } from '@/components/states';
 import { clock, dayLabel, usePeople, useToday } from '@/state/people';
@@ -45,6 +46,7 @@ export function Reminders() {
       Promise.all(all.map((r) => api('/reminders', { body: { kind: r.kind, sourceId: r.sourceId, dueOn: r.dueOn, answer: a } }))),
     onSettled: () => client.invalidateQueries({ queryKey: ['reminders'] }),
   });
+  const order = useOrder();
   const items = grouped(due.data ?? []);
   if (due.isError && !due.data) return <View className="px-5 pt-6"><InlineError error="Usra couldn’t load your reminders." /></View>;
   if (items.length === 0) return null;
@@ -67,6 +69,7 @@ export function Reminders() {
               </View>
               <View className="flex-row flex-wrap gap-2">
                 <Pill role="button" selected label="Got it" onPress={() => !answer.isPending && answer.mutate({ key, all: same, a: 'got_it' })} />
+                {r.canOrder && <Pill white role="button" selected={false} label={order.isPending && order.variables.supplyId === r.sourceId ? 'Opening…' : 'Order more'} onPress={() => !order.isPending && order.mutate({ personId: r.personId, supplyId: r.sourceId })} />}
                 {r.laterOn && (
                   <Pill
                     white role="button" selected={false} label={`Remind me ${dayLabel(r.laterOn, today) === 'Tomorrow' ? 'tomorrow' : dayLabel(r.laterOn, today)}`} 
@@ -79,7 +82,7 @@ export function Reminders() {
         })}
       </View>
       {items.length > 3 && <View className="pt-1"><TextButton label={all ? 'Show fewer' : `Show ${items.length - 3} more`} onPress={() => setAll(!all)} /></View>}
-      <InlineError error={answer.error} />
+      <InlineError error={answer.error ?? order.error} />
     </View>
   );
 }

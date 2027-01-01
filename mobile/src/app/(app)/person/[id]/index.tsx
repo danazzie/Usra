@@ -10,6 +10,7 @@ import { AllergiesCard } from '@/components/allergies';
 import { Avatar } from '@/components/avatar';
 import { ConditionsCard } from '@/components/conditions';
 import { DecisionList } from '@/components/decision-list';
+import { Handled } from '@/components/handled';
 import { Icon } from '@/components/icons';
 import { Medicines } from '@/components/medicines';
 import { RecordRow } from '@/components/record-row';
@@ -99,6 +100,8 @@ function PersonRecordScreen({ record }: { record: PersonRecord }) {
         </View>
       )}
 
+      <Handled personId={person.id} />
+
       <Section
         title="Coming up"
         action={record.canEdit ? (
@@ -173,7 +176,7 @@ function PersonRecordScreen({ record }: { record: PersonRecord }) {
         ))}
         {(person.relation === 'self' || person.relation === 'managed') && (
           <View className="pt-2">
-            <RecordRow title="Share with a doctor" note="Chosen documents, by QR code or link" href={{ pathname: '/person/[id]/share', params: { id: person.id } }} />
+            <RecordRow title="Share with a doctor" note="A one-page summary or chosen documents, by QR code or link" href={{ pathname: '/person/[id]/share', params: { id: person.id } }} />
             <RecordRow title="Change who sees it" note="Choose who sees or helps with what, or take it back" href={{ pathname: '/person/[id]/access', params: { id: person.id } }} />
             <RecordRow title="Activity" note="Who opened the record, and what was shared" href={{ pathname: '/person/[id]/activity', params: { id: person.id } }} last />
           </View>

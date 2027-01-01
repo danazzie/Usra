@@ -5,6 +5,7 @@ import { logged } from '../audit.ts';
 import type { AuthEnv } from '../auth.ts';
 import { asUser, type Db } from '../db.ts';
 import { bad, notFound } from '../errors.ts';
+import { orderStates } from '../orders.ts';
 import { can, listPeople, type Person } from '../people.ts';
 import { documentGroup, documentLabel, foundKinds, groupOf, recordGroups } from '../record-groups.ts';
 import { calendar, localDate } from './week.ts';
@@ -88,13 +89,17 @@ personRoutes.get('/:id', async (c) => {
     const until = localDate(new Date(Date.now() + 13 * 86400_000), 'Asia/Qatar');
     const upcoming = (await calendar(db, userId, today, until)).filter((i) => i.personId === person.id && !i.past);
 
-    const supplies = (await db.query(
+    const supplyRows = (await db.query(
       `SELECT id, kind, name, directions_as_written, unit, quantity, runs_out_on, expires_on, status
-       FROM usra.supplies WHERE person_id = $1 AND status <> 'stopped' ORDER BY name`, [person.id])).rows.map((s) => ({
+       FROM usra.supplies WHERE person_id = $1 AND status <> 'stopped' ORDER BY name`, [person.id])).rows;
+    const orders = await orderStates(db, supplyRows.map((s) => s.id));
+    const supplies = supplyRows.map((s) => ({
       id: s.id, kind: s.kind, name: s.name, directions: s.directions_as_written,
       runsOutOn: s.runs_out_on ? localDate(s.runs_out_on, 'Asia/Qatar') : null,
       expiresOn: s.expires_on ? localDate(s.expires_on, 'Asia/Qatar') : null,
       paused: s.status === 'paused',
+      // MS4: only medicines, and only for someone who may ask.
+      canOrder: s.kind === 'medicine' && s.status === 'active' && can(person, 'request_actions'), order: orders.get(s.id) ?? { taskId: null, comingAt: null },
     }));
 
     const documents = can(person, 'view_documents') ? (await db.query(

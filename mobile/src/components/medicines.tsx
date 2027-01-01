@@ -6,11 +6,12 @@ import { api } from '@/api/client';
 import type { PersonRecord } from '@/api/types';
 import { FactForm } from '@/components/conditions';
 import { DateField } from '@/components/date-field';
+import { useOrder } from '@/components/order';
 import { ActionButton } from '@/components/screen';
 import { TextButton } from '@/components/small-button';
 import { InlineError } from '@/components/states';
 import { TextField } from '@/components/text-field';
-import { addDays, dayLabel, useToday } from '@/state/people';
+import { addDays, dayLabel, isoDay, usePeople, useToday } from '@/state/people';
 import { section } from '@/theme/web';
 
 type Supply = PersonRecord['supplies'][number];
@@ -119,13 +120,15 @@ export function Medicines({ record }: { record: PersonRecord }) {
   const [open, setOpen] = useState<string | null>(null);
   const id = record.person.id;
   const close = () => setOpen(null);
+  const order = useOrder();
+  const { timezone } = usePeople();
   const rows = [
     ...record.supplies.map((s) => ({
-      id: s.id, title: s.name, note: supplyNote(s, today), detail: s.directions, action: 'Update',
+      id: s.id, title: s.name, note: supplyNote(s, today), detail: s.directions, action: 'Update', supply: s as Supply | null,
       form: <ChangeSupply personId={id} supply={s} onDone={close} />,
     })),
     ...record.medicines.map((m) => ({
-      id: m.id, title: m.name, note: m.source, detail: m.details, action: 'Change',
+      id: m.id, title: m.name, note: m.source, detail: m.details, action: 'Change', supply: null as Supply | null,
       form: <View className="mb-3 bg-soft p-4" style={{ borderRadius: 18 }}><FactForm personId={id} fact={m} what="Name and strength" notesLabel="Directions on the label (optional)" addPath="medicines" onDone={close} /></View>,
     })),
   ];
@@ -142,6 +145,12 @@ export function Medicines({ record }: { record: PersonRecord }) {
             </View>
             {record.canEdit && open !== r.id && <TextButton label={r.action} hint={`${r.action} ${r.title}`} onPress={() => setOpen(r.id)} />}
           </View>
+          {r.supply?.order.comingAt ? (
+            <Text className="pb-3 text-start font-semibold text-sm leading-5 text-ok-ink">Ordered. It comes {((d) => (d === 'Today' || d === 'Tomorrow' ? d.toLowerCase() : d))(dayLabel(isoDay(new Date(r.supply.order.comingAt), timezone), today))}.</Text>
+          ) : r.supply?.canOrder && open !== r.id && (
+            <View className="-mt-2 pb-1"><TextButton label={order.isPending && order.variables.supplyId === r.id ? 'Opening…' : r.supply.order.taskId ? 'See the order' : 'Order more'} hint={`${r.supply.order.taskId ? 'See the order for' : 'Order more'} ${r.title}`} onPress={() => !order.isPending && order.mutate({ personId: id, supplyId: r.id })} /></View>
+          )}
+          {order.isError && order.variables.supplyId === r.id && <View className="pb-3"><InlineError error={order.error} /></View>}
           {open === r.id && r.form}
         </View>
       ))}

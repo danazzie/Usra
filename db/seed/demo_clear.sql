@@ -15,9 +15,12 @@ SET LOCAL TimeZone = 'Asia/Qatar';
 
 -- Give back the clinic times that visitors booked as the demo family.
 UPDATE usra.counterparty_slots SET taken_at = NULL
-WHERE id::text IN (SELECT payload->>'slot_id' FROM usra.actions WHERE household_id = :'hh' AND kind = 'book' AND state = 'confirmed');
+WHERE id::text IN (SELECT payload->>'slot_id' FROM usra.actions WHERE household_id = :'hh' AND kind IN ('book', 'change') AND state = 'confirmed');
 UPDATE usra.counterparties SET network_checked = current_date - 20 WHERE fictional;
 
+DELETE FROM usra.task_news_seen WHERE household_id = :'hh';
+DELETE FROM usra.visit_questions WHERE household_id = :'hh';
+DELETE FROM usra.helper_passes WHERE household_id = :'hh';
 DELETE FROM usra.approvals WHERE household_id = :'hh';
 DELETE FROM usra.conversation_turns WHERE household_id = :'hh';
 DELETE FROM usra.actions WHERE household_id = :'hh';

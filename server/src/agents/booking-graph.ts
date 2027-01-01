@@ -7,7 +7,8 @@
 //                                                                           └→ approve ⏸ (press and hold) ─┬─ no ────────→ END (declined)
 //                                                                                                           ├─ other time → draft (loop)
 //                                                                                                           └─ yes → book ─┬─ confirmed ─→ END (booked)
-//                                                                                                                          └─ taken ─────→ find_options (loop)
+//                                                                                                                          ├─ taken ─────→ find_options (loop)
+//                                                                                                                          └─ clinic changed the time or price → approve ⏸ (a new yes)
 //
 // ⏸ = interrupt(): the graph stops, its state is checkpointed under the task id, and the app's next
 // request resumes it with the family's answer (Command({ resume })).
@@ -102,6 +103,12 @@ async function bookNode(s: S) {
       (await db.query(`SELECT result->>'reference' AS r FROM usra.actions WHERE id = $1`, [s.actionId])).rows[0]?.r ?? null);
     return new Command({ update: { outcome: 'booked', reference }, goto: END });
   }
+  // AP6: the clinic answered with something else. That is a new request, and the family is asked again.
+  if (result === 'changed') {
+    const actionId = await asUser(s.userId, async (db) =>
+      (await db.query(`SELECT result->>'replaced_by' AS id FROM usra.actions WHERE id = $1`, [s.actionId])).rows[0].id as string);
+    return new Command({ update: { actionId }, goto: 'approve' });
+  }
   if (result === 'refused') return new Command({ update: { outcome: 'refused' }, goto: END });
   if (s.attempts + 1 >= MAX_ATTEMPTS) return new Command({ update: { outcome: 'needs_family' }, goto: END });
   return new Command({ update: { attempts: s.attempts + 1, actionId: null, slotId: null }, goto: 'find_options' });
@@ -116,7 +123,7 @@ export const bookingGraph = new StateGraph(State)
   .addNode('choose', chooseNode, { ends: ['draft', END] })
   .addNode('draft', draftNode, { ends: ['approve', 'find_options', END] })
   .addNode('approve', approveNode, { ends: ['book', 'draft', END] })
-  .addNode('book', bookNode, { ends: ['find_options', END] })
+  .addNode('book', bookNode, { ends: ['find_options', 'approve', END] })
   .addEdge(START, 'find_options')
   .compile({ checkpointer, name: 'Booking agent' });
 

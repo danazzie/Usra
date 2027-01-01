@@ -52,6 +52,23 @@ Limits:
 - Recording needs an `OPENAI_API_KEY` on the server, which turns speech into text; the sound is not kept. Without it, typing, the phone keyboard's microphone and the sample notes still work.
 - In Expo Go, pick an audio file or type; the record button is in the web version.
 
+## More stories added, 1 January 2027
+
+Ten more, with migration `0013_more_stories.sql`. Clinics and pharmacies are simulated, as before. Tests: `server/test/more-stories.test.ts`.
+
+| Group | Stories | What works |
+|---|---|---|
+| Bookings | BK5, AP6 | Move or cancel a booking after approving the message; the calendar changes only once the clinic confirms. If the clinic changes the time or price, nothing is booked until the person approves again |
+| Around a visit | BK6, BK7, BK8 | What to bring, with where it says so; questions for the doctor, ticked off as they are asked; a filed visit summary lists the follow-ups it recommends, and ticked ones become bookings that still need a time and an OK |
+| Medicines | MS4 | "Order more" prepares a repeat order with the same pack; it is sent only after an OK |
+| Sharing | PR8, PR15 | A one-page health summary for a doctor, alone or with documents; a pass for a driver or nanny with the time, the place and what to bring |
+| Staying informed | AP9, PR5 | Finished and stuck tasks on Today; who is handling what for someone two people help |
+
+Limits:
+
+- A driver's pass never says what the visit is for, but the name of the place can give a hint.
+- The summary repeats what the family recorded. It adds no interpretation, and leaves out the insurance card.
+
 ## Decisions still open
 
 1. **Vaccine and check-up guidance (milestone 6). Decided:** the database shows guidance only once a named person has approved it. For the competition we use demo guidance taken from Qatar's published schedule, marked in the app as "Demo: not yet reviewed by a clinician". Real families get guidance only after a clinician signs it off.

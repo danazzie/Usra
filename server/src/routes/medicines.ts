@@ -6,7 +6,8 @@ import { z } from 'zod';
 
 import { logged } from '../audit.ts';
 import type { AuthEnv } from '../auth.ts';
-import { asUser } from '../db.ts';
+import { draftOrder } from '../agents/actions.ts';
+import { asAgent, asUser } from '../db.ts';
 import { bad, notFound } from '../errors.ts';
 import { can } from '../people.ts';
 import { personOr404 } from './person.ts';
@@ -73,4 +74,33 @@ medicineRoutes.patch('/:id/supplies/:supplyId', async (c) => {
     await logged(db, { householdId: person.householdId, userId, personId: person.id, action: 'stop' in change ? 'supply.stopped' : 'supply.refilled', type: 'supply', id: supplyId });
   });
   return c.json({ ok: true });
+});
+
+/** MS4: Usra prepares the same order as last time and asks. Nothing is ordered until someone approves it. */
+medicineRoutes.post('/:id/supplies/:supplyId/reorder', async (c) => {
+  const userId = c.get('userId');
+  const supplyId = c.req.param('supplyId');
+  if (!z.uuid().safeParse(supplyId).success) throw notFound();
+  const made = await asUser(userId, async (db) => {
+    const person = await personOr404(db, userId, c.req.param('id'));
+    if (!can(person, 'request_actions')) throw bad(`You can’t ask Usra to order for ${person.name}.`);
+    // Locked, so two taps at once make one order.
+    await db.query(`SELECT pg_advisory_xact_lock(hashtextextended('usra.reorder:' || $1, 0))`, [supplyId]);
+    const supply = (await db.query(
+      `SELECT id, name, quantity, unit, kind FROM usra.supplies WHERE id = $1 AND person_id = $2 AND status = 'active'`, [supplyId, person.id])).rows[0];
+    if (!supply) throw notFound();
+    if (supply.kind !== 'medicine') throw bad('Usra can only reorder medicines for now.');
+    const open = (await db.query(`SELECT id FROM usra.tasks WHERE supply_id = $1 AND status IN ('open', 'waiting')`, [supplyId])).rows[0];
+    if (open) return { taskId: open.id as string, task: null };
+    const coming = (await db.query(`SELECT 1 FROM usra.deliveries WHERE supply_id = $1 AND delivered_at IS NULL AND window_end > now()`, [supplyId])).rowCount;
+    if (coming) throw bad(`${supply.name} is already on its way. Look under Usra to see when it comes.`);
+    const task = (await db.query(
+      `INSERT INTO usra.tasks (household_id, person_id, kind, title, need, counterparty_kind, supply_id, created_by_user_id)
+       VALUES ($1, $2, 'order', $3, $4, 'pharmacy', $5, $6) RETURNING id, household_id, person_id`,
+      [person.householdId, person.id, `${supply.name} for ${person.name}`.slice(0, 200), supply.name, supplyId, userId])).rows[0];
+    await logged(db, { householdId: person.householdId, userId, personId: person.id, action: 'task.started', type: 'task', id: task.id });
+    return { taskId: task.id as string, task, supply, person: { name: person.name, home: person.relation === 'shared' ? `${person.name}’s home` : 'Home' } };
+  });
+  if (made.task) await asAgent(userId, (db) => draftOrder(db, made.task, made.supply, made.person!));
+  return c.json({ id: made.taskId }, 201);
 });

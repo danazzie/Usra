@@ -1,6 +1,7 @@
 import { ActivityIndicator, Text, View } from 'react-native';
 
 import { ActionButton } from '@/components/screen';
+import { TextButton } from '@/components/small-button';
 import { colors } from '@/theme/colors';
 
 export function Loading() {
@@ -17,6 +18,11 @@ export function ErrorState({ error, onRetry }: { error: unknown; onRetry?: () =>
       {onRetry && <View className="flex-row"><ActionButton label="Try again" onPress={onRetry} /></View>}
     </View>
   );
+}
+
+/** A small part of a screen that didn't load, with a way to try again. */
+export function ErrorNote({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
+  return <View><InlineError error={error} />{onRetry && <TextButton label="Try again" onPress={onRetry} />}</View>;
 }
 
 export function InlineError({ error }: { error: unknown }) {

@@ -45,7 +45,7 @@ export type PersonRecord = {
   /** Typed in by hand with no count. Ones with a count are supplies. */
   medicines: { id: string; name: string; details: string | null; source: string }[];
   upcoming: CalendarItem[];
-  supplies: { id: string; kind: string; name: string; directions: string | null; runsOutOn: string | null; expiresOn: string | null; paused: boolean }[];
+  supplies: { id: string; kind: string; name: string; directions: string | null; runsOutOn: string | null; expiresOn: string | null; paused: boolean; canOrder: boolean; order: { taskId: string | null; comingAt: string | null } }[];
   documents: { id: string; title: string; contentType: string; channel: string; date: string; status: string; group: RecordGroup | null; groupLabel: string | null }[] | null;
   coverage: { id: string; insurer: string; plan: string | null; numberEnd: string; validUntil: string | null } | null;
   access: { title: string; points: string[] };
@@ -131,7 +131,7 @@ export type HandlingItem = {
 // Milestone 5: what Usra is doing, and the steps that need an OK.
 export type TaskGroup = 'needs_you' | 'in_progress' | 'later' | 'stopped' | 'done';
 export type TaskSummary = {
-  id: string; kind: 'booking' | 'share' | 'call' | 'order'; title: string; personId: string; personName: string;
+  id: string; kind: 'booking' | 'share' | 'call' | 'order' | 'change' | 'cancel'; title: string; personId: string; personName: string;
   group: TaskGroup; note: string; channel: string; counterparty: string | null; question: string | null; updatedAt: string;
 };
 export type Delivery = {
@@ -145,15 +145,22 @@ export type BookingOption = {
   network: { status: 'listed' | 'not_listed' | 'unknown'; text: string }; slots: Slot[]; best: Slot | null; why: string;
 };
 export type TaskAction = {
-  id: string; kind: 'book' | 'send_card' | 'call' | 'order';
+  id: string; kind: 'book' | 'send_card' | 'call' | 'order' | 'change' | 'cancel';
   state: 'awaiting_approval' | 'approved' | 'waiting_reply' | 'needs_family' | 'confirmed' | 'declined' | 'stopped' | 'failed';
   channel: string; counterparty: string; purpose: string; discloses: string[]; payloadSha256: string;
   startsAt: string | null; scheduledFor: string | null; snoozed: boolean; notSentToClinic: string;
-  result: { reference: string | null; eventId: string | null; offers: string[] | null; problem: string | null };
+  result: { reference: string | null; eventId: string | null; offers: string[] | null; problem: string | null; deliveryFrom: string | null };
+  /** AP6: what the clinic changed since the last yes. */
+  changes: { what: string; was: string; now: string }[] | null;
+  /** BK5: the booking as it is now. MS4: the medicine and the pack. */
+  from: string | null; item: string | null; pack: string | null;
 };
+/** AP9 */
+export type TaskNews = { taskId: string; kind: 'finished' | 'stuck'; title: string; personId: string; personName: string; note: string; group: TaskGroup };
 export type TaskDetail = TaskSummary & {
   need: string | null; dueBy: string | null; sourceEventId: string | null; canRequest: boolean; canApprove: boolean;
   options: { options: BookingOption[]; dueBy: string; insurer: string | null } | null;
+  movingFrom: string | null;
   action: TaskAction | null;
   exchange: { direction: 'out' | 'in' | 'note'; text: string; at: string; channel: string; with: string }[];
   decisions: { decision: 'approved' | 'declined'; by: string; at: string }[];
@@ -179,7 +186,7 @@ export type AccessPage = {
 export type SharesPage = {
   person: { id: string; name: string };
   documents: { id: string; title: string; date: string }[];
-  shares: { id: string; recipient: string | null; createdAt: string; expiresAt: string; documents: string[]; lastOpened: string | null }[];
+  shares: { id: string; recipient: string | null; createdAt: string; expiresAt: string; documents: string[]; summary: boolean; lastOpened: string | null }[];
 };
 export type ActivityPage = {
   person: { id: string; name: string };
@@ -189,8 +196,30 @@ export type ActivityPage = {
 /** RM2, MS2, MS3, IC2: what is coming up that is easy to miss. */
 export type Reminder = {
   kind: 'appointment' | 'refill' | 'expiry' | 'renewal'; sourceId: string; personId: string; title: string;
-  dueOn: string; time: string | null; laterOn: string | null;
+  dueOn: string; time: string | null; laterOn: string | null; canOrder?: boolean;
 };
+
+/** One visit, with what belongs to it: what to bring, questions, a pass for a helper, and the booking. */
+export type EventDetail = {
+  id: string; personId: string; kind: string; title: string; notes: string | null; place: string | null;
+  date: string; time: string | null; endTime: string | null; repeats: string | null; status: string;
+  source: { documentId: string; title: string | null } | null; canEdit: boolean;
+  past: boolean;
+  booking: { clinic: string; reference: string | null; canMove: boolean; canCancel: boolean; openTask: { id: string; kind: 'change' | 'cancel' } | null } | null;
+  bring: { text: string; from: string; documentId: string | null }[];
+  questions: { id: string; text: string; asked: boolean }[];
+  canPass: boolean;
+  passes: { id: string; helper: string; bring: string | null; note: string | null; lastOpened: string | null }[];
+};
+export type SummaryPage = {
+  person: { id: string; name: string; born: string | null };
+  sections: { title: string; items: { title: string; note: string | null }[]; empty: string }[];
+};
+export type FollowUps = {
+  canAsk: boolean; items: { eventId: string; title: string; dueOn: string; state: 'ready' | 'asked' | 'later' | 'done'; taskId: string | null }[];
+};
+export type HandledLine = { id: string; at: string; title: string; note: string; by: string; taskId: string | null };
+export type HandledPage = { person: { id: string; name: string }; helpers: string[]; underWay: HandledLine[]; done: HandledLine[] };
 
 /** IN10 */
 export type VoiceInfo = {

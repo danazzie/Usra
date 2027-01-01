@@ -42,9 +42,10 @@ async function family() {
     events: await q(`SELECT person_id, title, starts_at, ends_at, next_occurrence_at, status FROM usra.timeline_events WHERE household_id = $1 ORDER BY starts_at, title`),
     supplies: await q(`SELECT person_id, name, last_filled::text, runs_out_on::text, expires_on::text FROM usra.supplies WHERE household_id = $1 ORDER BY name`),
     tasks: await q(`SELECT person_id, title, status, due_by::text, source_event_id IS NOT NULL AS sourced FROM usra.tasks WHERE household_id = $1 ORDER BY title`),
-    actions: await q(`SELECT person_id, counterparty_id, state, scheduled_for, result->>'starts_at' AS result_at FROM usra.actions WHERE household_id = $1 ORDER BY counterparty_id`),
+    actions: await q(`SELECT person_id, counterparty_id, state, scheduled_for, result->>'starts_at' AS result_at FROM usra.actions WHERE household_id = $1 ORDER BY counterparty_id, state, purpose`),
     turns: await q(`SELECT direction, content FROM usra.conversation_turns WHERE household_id = $1 ORDER BY content`),
     approvals: await q(`SELECT person_id, decision FROM usra.approvals WHERE household_id = $1 ORDER BY person_id`),
+    questions: await q(`SELECT person_id, question, asked_at FROM usra.visit_questions WHERE household_id = $1 ORDER BY question`),
     deliveries: await q(`SELECT title, window_start, window_end, delivered_at FROM usra.deliveries WHERE household_id = $1 ORDER BY title`),
     clinics: await rows(`SELECT id, network_checked::text FROM usra.counterparties ORDER BY id`),
     // Which ones are taken is left as it is: the directory is shared, and other families book there too.
@@ -170,7 +171,7 @@ test('only the cron, with its secret, can refresh the demo', async () => {
 });
 
 test('a two-week-old demo becomes as good as new, and nobody else’s rows are touched', async () => {
-  const stale = await rows(`SELECT count(*)::int AS n FROM usra.counterparty_slots WHERE starts_at > current_date + 7`);
+  const stale = await rows(`SELECT count(*)::int AS n FROM usra.counterparty_slots WHERE starts_at > current_date + 8`);
   assert.equal(stale[0].n, 0, 'the scratch database does look two weeks old');
   const others = await everyoneElse();
   assert.ok(others.reminders.length === 1 && others.actions.length === 1 && others.files.length === 1 && others.guidance_rules.length > 10);

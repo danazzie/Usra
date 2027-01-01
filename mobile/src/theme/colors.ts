@@ -9,6 +9,7 @@ export const colors = {
   wine: '#7B1434',
   terracotta: '#D79D7D',
   okInk: '#33501C',
+  waitInk: '#6A4210',
   chatGreen: '#2E7D46',
   live: '#3F8A4A',
   artBackground: '#F7F0E6',
