@@ -119,15 +119,18 @@ export function HelperPass({ event, when }: { event: EventDetail; when: string }
   const [helper, setHelper] = useState('');
   const [bring, setBring] = useState('');
   const [note, setNote] = useState('');
-  const [link, setLink] = useState<string | null>(null);
+  const [link, setLink] = useState<{ id: string; url: string } | null>(null);
   const [tried, setTried] = useState(false);
   const [ending, setEnding] = useState<string | null>(null);
   const close = () => { setMaking(false); setLink(null); setHelper(''); setBring(''); setNote(''); setTried(false); };
   const make = useEventChange(event.id, async () => {
-    const made = await api<{ path: string }>(`/events/${event.id}/passes`, { body: { helper: helper.trim(), ...(bring.trim() ? { bring: bring.trim() } : {}), ...(note.trim() ? { note: note.trim() } : {}) } });
-    setLink(fullLink(made.path));
+    const made = await api<{ id: string; path: string }>(`/events/${event.id}/passes`, { body: { helper: helper.trim(), ...(bring.trim() ? { bring: bring.trim() } : {}), ...(note.trim() ? { note: note.trim() } : {}) } });
+    setLink({ id: made.id, url: fullLink(made.path) });
   });
-  const cancel = useEventChange<string>(event.id, (id) => api(`/events/${event.id}/passes/${id}`, { method: 'DELETE' }), () => setEnding(null));
+  const cancel = useEventChange<string>(event.id, async (id) => {
+    await api(`/events/${event.id}/passes/${id}`, { method: 'DELETE' });
+    if (link?.id === id) close(); // its link no longer works, so stop offering it
+  }, () => setEnding(null));
   const unused = event.bring.filter((b) => !bring.includes(b.text));
   const opened = (at: string) => {
     const d = new Date(at);
@@ -155,7 +158,7 @@ export function HelperPass({ event, when }: { event: EventDetail; when: string }
       {link ? (
         <View accessibilityLiveRegion="polite" className="mt-3 gap-3 bg-soft p-4" style={{ borderRadius: 18 }}>
           <Text className="text-center font-semibold text-[15px] leading-[22px] text-ink">The pass is ready. Send this link to {helper.trim()}.</Text>
-          <SendLink link={link} onDone={close} />
+          <SendLink link={link.url} onDone={close} />
           <Text className="text-center font-normal text-sm leading-5 text-ink-2">It shows the new time if the visit moves, and stops working after the trip. You won’t see the link again.</Text>
         </View>
       ) : making ? (
