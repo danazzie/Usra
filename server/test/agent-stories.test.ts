@@ -1,4 +1,4 @@
-// Six more stories: insurance pre-approval, forms, letters in Arabic, repeat orders with a limit, a person
+// More stories: insurance pre-approval, forms, repeat orders with a limit, a person
 // at Usra who helps, and a simple page for approvals. On a scratch database of its own, in fake mode.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -58,24 +58,16 @@ after(async () => {
   await server.end();
 });
 
-test('Arabic: each line beside its English, and not filed until someone compared them', async () => {
+test('English only: a document mostly in Arabic is turned down, a letterhead in both languages is not', async () => {
+  const { mostlyArabic } = await import('../src/agents/reader.ts');
+  assert.ok(mostlyArabic('خطاب تحويل\nالتاريخ: 30 ديسمبر 2026 (DEMO)'));
+  assert.ok(!mostlyArabic('Corniche Clinic عيادة الكورنيش\nReferral letter for an MRI scan'));
+  assert.ok(!mostlyArabic(''));
   const list = (await sara('/inbox')).body;
   const letter = (list.items ?? list).find((d: any) => /Bone and Joint/.test(d.title));
-  const doc = await (async () => { const b = (await sara(`/inbox/${letter.id}`)).body; return b.item ?? b; })();
-  assert.equal(doc.language, 'ar');
-  assert.equal(doc.translation.length, 10);
-  assert.ok(doc.translation.every((l: any) => /[\u0600-\u06FF]/.test(l.original) && l.english && !/[\u0600-\u06FF]/.test(l.english)));
-  const mri = doc.findings.find((f: any) => /MRI/.test(f.label));
-  assert.match(mri.quote, /للركبة/);
-  assert.match(mri.quoteEnglish, /MRI scan of the right knee within four weeks/);
-  const choices = doc.findings.map((f: any) => ({ id: f.id, keep: true }));
-  const early = await sara(`/inbox/${letter.id}/file`, { choices });
-  assert.equal(early.status, 400);
-  assert.match(early.body.message, /Compare the English/);
-  assert.equal((await one(`SELECT status FROM usra.inbox_items WHERE id = $1`, [letter.id])).status, 'needs_review');
-  assert.equal((await sara(`/inbox/${letter.id}/file`, { choices, translationChecked: true })).status, 200);
-  const filed = await one(`SELECT status, translation_checked_by_user_id AS by FROM usra.inbox_items WHERE id = $1`, [letter.id]);
-  assert.deepEqual(filed, { status: 'filed', by: SARA });
+  const b = (await sara(`/inbox/${letter.id}`)).body, doc = b.item ?? b;
+  assert.ok(doc.findings.length === 3 && doc.findings.every((f: any) => !/[\u0600-\u06FF]/.test(f.quote)));
+  assert.equal((await sara(`/inbox/${letter.id}/file`, { choices: doc.findings.map((f: any) => ({ id: f.id, keep: true })) })).status, 200);
 });
 
 test('IC5: each message to the insurer needs its own yes, and the answer is filed when it comes', async () => {
@@ -129,12 +121,13 @@ test('AP8: one yes covers later orders inside the limit, and nothing outside it'
   assert.equal(made.status, 201);
   assert.equal((await one(`SELECT count(*)::int AS n FROM usra.standing_orders WHERE supply_id = $1`, [supply.id])).n, 0, 'nothing repeats before the yes');
   await decide(made.body.id, 'approve');
-  const order = async () => one(`SELECT id, price_limit_qar, next_on::text, next_on > current_date AS later FROM usra.standing_orders WHERE supply_id = $1 AND stopped_at IS NULL`, [supply.id]);
+  const order = async () => one(`SELECT id, price_limit_qar, next_on::text, next_on > (now() AT TIME ZONE 'Asia/Qatar')::date AS later FROM usra.standing_orders WHERE supply_id = $1 AND stopped_at IS NULL`, [supply.id]);
   assert.ok((await order()).later);
   const orders = async () => (await sara('/tasks')).body.tasks.filter((t: any) => t.kind === 'order' && t.title === 'Atorvastatin 20 mg for Mama');
   assert.equal((await orders()).length, 0);
 
-  const due = () => admin.query(`UPDATE usra.standing_orders SET next_on = current_date WHERE supply_id = $1`, [supply.id]);
+  // The family's day, not this computer's: they differ for part of every night.
+  const due = () => admin.query(`UPDATE usra.standing_orders SET next_on = (now() AT TIME ZONE 'Asia/Qatar')::date WHERE supply_id = $1`, [supply.id]);
   await due();
   await mama('/tasks');
   assert.equal((await one(`SELECT count(*)::int AS n FROM usra.tasks WHERE supply_id = $1 AND kind = 'order'`, [supply.id])).n, 0, 'only for the person who approved it');
@@ -293,5 +286,5 @@ test('the nightly refresh puts every example back', async () => {
   assert.equal((await taskOf('Insurance approval: MRI of the right knee for Mama')).group, 'needs_you');
   assert.equal((await one(`SELECT count(*)::int AS n FROM usra.standing_orders WHERE stopped_at IS NULL`)).n, 2);
   assert.equal((await noor('/ops')).body.items.length, 1);
-  assert.equal((await one(`SELECT status FROM usra.inbox_items WHERE language = 'ar'`)).status, 'needs_review');
+  assert.equal((await one(`SELECT status FROM usra.inbox_items WHERE title LIKE '%Bone and Joint%'`)).status, 'needs_review');
 });

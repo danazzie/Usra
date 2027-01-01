@@ -2,7 +2,7 @@
 -- Usra · examples for the six stories of migration 0014 (FICTIONAL). Loaded after demo_stories.sql.
 -- Two insurance approvals at different steps, a repeat order that is on, one whose price went over its
 -- limit, a stuck task handed to a person at Usra, and that person's demo account. Safe to run again.
--- The Arabic letter is with the other documents (server/src/demo-documents.ts).
+-- The knee letter for Mama's insurance approval is with the other documents (server/src/demo-documents.ts).
 -- =============================================================================
 \set ON_ERROR_STOP 1
 BEGIN;

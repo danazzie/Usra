@@ -84,8 +84,6 @@ export type Finding = {
   details: string | null;
   due_within_days: number | null;
   quote: string;
-  /** The same words in English, when the document is in another language. */
-  quoteEnglish: string | null;
   page: number;
   confidence: number;
   flags: string[];
@@ -97,9 +95,6 @@ export type InboxDetail = InboxSummary & {
   findings: Finding[];
   owners: { id: string; name: string; label: string }[];
   canMove: boolean;
-  language: string;
-  translation: { original: string; english: string }[] | null;
-  translationChecked: boolean;
 };
 
 export type RecordGroup = 'vaccinations' | 'visits' | 'results' | 'medicines' | 'other';
