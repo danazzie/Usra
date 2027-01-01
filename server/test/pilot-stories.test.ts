@@ -306,7 +306,8 @@ test('IN10: an emergency in the note shows 999 at once', async () => {
   const saved = await sara('/voice', { text: `Mama has chest pain right now ${randomBytes(3).toString('hex')}` });
   assert.equal(saved.body.emergency, '999');
   cleanup.push(['inbox_items', saved.body.id]);
-  await settled(sara, saved.body.id);
+  const { item } = await settled(sara, saved.body.id);
+  assert.match(item.note, /test mode/, 'no made-up reading of someone’s own words');
   assert.equal((await sara('/voice', { text: ' ' })).status, 400);
   assert.equal((await sara('/voice', { text: 'x'.repeat(2001) })).status, 400);
 });

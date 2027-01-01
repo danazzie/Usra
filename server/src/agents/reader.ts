@@ -157,6 +157,10 @@ async function readVoice(userId: string, text: string, context: string): Promise
       ? 'This demo has read all the notes it can today. Yours is saved: try again tomorrow.'
       : 'This demo’s budget is used up, so Usra can’t read your note. It is saved. The sample notes still work.');
   }
+  if (fakeClaude && !liveChat()) {
+    await hold.settle(0);
+    throw new ReaderError('Usra is in test mode here, so it can’t sort your own note. It is saved. The sample notes still work.');
+  }
   let cost: number | null = null;
   try {
     const block = { type: 'document' as const, source: { type: 'text' as const, media_type: 'text/plain' as const, data: text } };
