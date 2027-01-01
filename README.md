@@ -71,9 +71,10 @@ On Vercel:
   - No other household's rows are changed. New clinic times are added to the shared fictional directory, and times booked as the demo family become free again.
   - The address needs `CRON_SECRET`, which only Vercel sends, and does its work at most once a day. Being signed in to the demo is not enough, and without the setting the address is off.
   - To refresh at once, for example before showing it: run the job from **Settings → Cron Jobs**, or `DATABASE_URL='…' npm --prefix server run demo:refresh` with Neon's connection string, which has no once-a-day limit.
-  - The letters are added as phone photos, drawn that night with that day's dates ([`server/src/photos/`](server/src/photos/)): vector text on an angled sheet, with folds, shadow and grain. No image model is used, so the words are exact, and each says it is a demo. To save today's set as files: `npm --prefix server run demo:photos` (into `demo-photos/`).
+  - The letters are saved phone photos, in [`db/seed/photos/`](db/seed/photos/), and each says it is a demo. Their dates are fixed: the next visits are between 15 and 31 March 2027. For later dates, change the text in [`server/src/demo-documents.ts`](server/src/demo-documents.ts) or [`server/src/samples.ts`](server/src/samples.ts), run `npm --prefix server run demo:photos`, and look at the new pictures before committing.
   - To change what the family looks like, edit `db/seed/`, or [`server/src/demo-documents.ts`](server/src/demo-documents.ts) for its letters and reports: the next refresh after the deploy picks it up. A new table that belongs to a household also needs a line in [`db/seed/demo_clear.sql`](db/seed/demo_clear.sql).
-- Previews use the same database unless Neon's preview branches are switched on.
+- Each pull request's preview gets its own copy of the database (a Neon branch), so trying one out doesn't touch the live demo.
+  - Neon's Free plan allows 10 branches, the main one included, and keeps a preview's until its deployment is deleted in Vercel. Merging is not enough. When they run out, the build stops at once with "integration resources failed to provision": delete the previews of merged pull requests in Vercel, then redeploy.
 
 ## Status
 

@@ -1,4 +1,4 @@
-// The demo's document photos (src/photos) and the written-down readings of its samples (src/samples.ts).
+// The demo's document photos (db/seed/photos) and the written-down readings of its samples (src/samples.ts).
 // Fake mode as on the public demo, in this process only, so nothing here calls Claude.
 import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
@@ -9,13 +9,15 @@ const { app } = await import('../src/app.ts');
 const { config } = await import('../src/config.ts');
 const { asUser, closeDb } = await import('../src/db.ts');
 const { demoDocuments } = await import('../src/demo-documents.ts');
-const { photoOf } = await import('../src/photos/index.ts');
+const { demoPhoto, photoDir } = await import('../src/demo-photos.ts');
+const { wrongWeekdays } = await import('../src/dates.ts');
 const { searchDocuments } = await import('../src/rag/index.ts');
 const { readings, samples } = await import('../src/samples.ts');
 const { deleteStored } = await import('../src/storage.ts');
 const { createHash, randomBytes } = await import('node:crypto');
 const pg = (await import('pg')).default;
-const sharp = (await import('sharp')).default;
+const { readFile } = await import('node:fs/promises');
+const path = (await import('node:path')).default;
 
 const SARA = '5a5a0000-0000-4000-8000-000000000001';
 const admin = new pg.Pool({ ...config.pg, user: 'postgres', max: 1 });
@@ -44,29 +46,26 @@ const settled = async (id: string) => {
   throw new Error('still reading');
 };
 
-test('every demo document fits its page and becomes a photo, the same one each time', async () => {
-  const today = '2027-09-20';   // long month and weekday names
-  const all = [...demoDocuments(today).map((d) => [d.key, d.text]), ...Object.entries(samples).map(([id, s]) => [id, s.text(today)])];
+test('every demo document has its saved photo, made from the words the app uses', async () => {
+  const said = JSON.parse(await readFile(path.join(photoDir, 'texts.json'), 'utf8'));
+  const all = [...demoDocuments.map((d) => [d.key, d.text]), ...Object.entries(samples).map(([id, s]) => [id, s.text])];
+  assert.equal(all.length, 13);
   for (const [key, text] of all) {
-    const photo = await photoOf(key, text), info = await sharp(photo).metadata();
-    assert.equal(info.format, 'jpeg', key);
-    assert.ok(info.width! >= 1200 && info.height! >= 1200, key);
-    assert.ok(photo.length < 600_000, `${key}: ${photo.length}`);
+    const photo = await demoPhoto(key);
+    assert.deepEqual([...photo.subarray(0, 3)], [0xff, 0xd8, 0xff], `${key} is a JPEG`);
+    assert.equal(said[key], createHash('sha256').update(text).digest('hex'), `${key}: the text changed since its photo was made (npm run demo:photos)`);
+    assert.deepEqual(wrongWeekdays(text, '2027-01-03'), [], key);
   }
-  // Another document in between clears nothing: the same words give the same bytes.
-  const text = samples.renewal.text('2027-09-21');
-  assert.ok((await photoOf('renewal', text)).equals(await photoOf('renewal', text)));
 });
 
-test('each sample’s findings quote it word for word, on any day', () => {
-  for (const today of ['2027-01-01', '2027-02-28', '2028-02-29', '2027-12-31'])
-    for (const [id, r] of Object.entries(readings))
-      for (const f of r.found(today)) assert.ok(samples[id as keyof typeof samples].text(today).includes(f.source_quote), `${id}: ${f.source_quote}`);
+test('each sample’s findings quote it word for word', () => {
+  for (const [id, r] of Object.entries(readings))
+    for (const f of r.found) assert.ok(samples[id as keyof typeof samples].text.includes(f.source_quote), `${id}: ${f.source_quote}`);
 });
 
 test('without Claude, a sample photo still shows what it says and can be searched', async () => {
   const { status, body } = await call('/inbox/sample', { method: 'POST', body: JSON.stringify({ sample: 'renewal' }) });
-  if (body.duplicateOf) return;   // added by hand on this database today
+  if (body.duplicateOf) return;   // already added by hand on this database
   assert.equal(status, 201);
   added.push(body.id);
   const item = await settled(body.id);
@@ -79,9 +78,8 @@ test('without Claude, a sample photo still shows what it says and can be searche
 });
 
 test('on the public demo, a visitor’s own photo is kept and honestly not read', async () => {
-  const own = await sharp({ create: { width: 40, height: 40, channels: 3, background: { r: added.length, g: 90, b: Date.now() % 255 } } }).png().toBuffer();
   const form = new FormData();
-  form.set('file', new Blob([new Uint8Array(Buffer.concat([own, randomBytes(8)]))], { type: 'image/png' }), 'mine.png');
+  form.set('file', new Blob([new Uint8Array(randomBytes(200))], { type: 'image/png' }), 'mine.png');
   const { body } = await call('/inbox', { method: 'POST', body: form });
   added.push(body.id);
   const item = await settled(body.id);

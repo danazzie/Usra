@@ -7,7 +7,7 @@ import { config } from './config.ts';
 
 // On Vercel the server is one bundled file with db/seed copied next to it (scripts/vercel-build.sh).
 const bundled = path.join(path.dirname(fileURLToPath(import.meta.url)), 'db/seed');
-const seedDir = existsSync(bundled) ? bundled : path.join(config.root, 'db/seed');
+export const seedDir = existsSync(bundled) ? bundled : path.join(config.root, 'db/seed');
 
 export const readSeed = (name: string) => readFileSync(path.join(seedDir, `${name}.sql`), 'utf8');
 

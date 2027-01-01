@@ -92,7 +92,7 @@ const confidenceValue = { high: 0.95, medium: 0.75, low: 0.4 } as const;
 const isDate = (s: string | null) => (s && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s)) ? s : null);
 const isTime = (s: string | null) => (s && /^([01]\d|2[0-3]):[0-5]\d$/.test(s) ? s : null);
 
-type Stored = { id: string; household_id: string; uploaded_by_user_id: string; object_key: string; content_type: string; person_id: string | null; source_channel: string; original_filename: string | null };
+type Stored = { id: string; household_id: string; uploaded_by_user_id: string; object_key: string; content_type: string; person_id: string | null; source_channel: string };
 
 /** PDFs and photos go to Claude as they are (it sees the layout). Word and web pages go as their parsed text. */
 function documentBlock(item: Stored, data: Buffer, pages: Page[]): Anthropic.Beta.BetaContentBlockParam {
@@ -181,7 +181,7 @@ async function readDocumentRun(inboxItemId: string, userId: string, read: (conte
   try {
     const item = await asAgent(userId, async (db) => {
       const r = await db.query<Stored>(
-        `SELECT id, household_id, uploaded_by_user_id, object_key, content_type, person_id, source_channel, original_filename FROM usra.inbox_items WHERE id = $1`, [inboxItemId]);
+        `SELECT id, household_id, uploaded_by_user_id, object_key, content_type, person_id, source_channel FROM usra.inbox_items WHERE id = $1`, [inboxItemId]);
       if (!r.rows[0]) return null;
       await setStatus(db, inboxItemId, 'reading', null);
       return r.rows[0];
@@ -209,7 +209,7 @@ async function readDocumentRun(inboxItemId: string, userId: string, read: (conte
         const said = plainWords(text);
         for (const it of reading.items) if (!said.includes(plainWords(it.source_quote))) it.confidence = 'low';
       } else {
-        const sample = fakeClaude ? await readSample(data, item.original_filename, today, people) : null;
+        const sample = fakeClaude ? await readSample(data, people) : null;
         if (sample) {
           reading = sample.reading;
           pages = [{ page: 1, text: sample.text }];

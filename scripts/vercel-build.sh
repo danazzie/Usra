@@ -26,17 +26,7 @@ echo "== server"
   --external:@huggingface/transformers --external:onnxruntime-node --external:sharp --external:pg-native \
   --banner:js="import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" \
   --log-level=warning
-# sharp draws the demo's document photos (server/src/photos). It is native code, so its files go beside the bundle.
-mkdir -p "$OUT/functions/api.func/node_modules/@img"
-for m in sharp semver detect-libc @img/colour $(cd "$ROOT/server/node_modules" && ls -d @img/sharp-linux-x64 @img/sharp-libvips-linux-x64 2>/dev/null); do
-  cp -RL "$ROOT/server/node_modules/$m" "$OUT/functions/api.func/node_modules/$m"
-done
-# Stop the deploy if it can't draw from there, rather than find out at night.
-(cd "$OUT/functions/api.func" && node --input-type=module -e "
-  const { default: sharp } = await import('sharp');
-  const svg = Buffer.from('<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"8\" height=\"8\"><path d=\"M0 0L8 8\" stroke=\"red\"/></svg>');
-  console.log('sharp draws:', (await sharp(svg).jpeg().toBuffer()).length, 'bytes');")
-# The seed files, for the daily refresh of the demo family (server/src/demo-refresh.ts).
+# The seed files and the document photos, for the samples and the daily refresh of the demo family (server/src/demo-refresh.ts).
 mkdir -p "$OUT/functions/api.func/db" && cp -R "$ROOT/db/seed" "$OUT/functions/api.func/db/seed"
 cat > "$OUT/functions/api.func/.vc-config.json" <<'JSON'
 { "runtime": "nodejs24.x", "handler": "index.mjs", "launcherType": "Nodejs", "maxDuration": 120 }
