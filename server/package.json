@@ -9,6 +9,7 @@
     "test": "LANGSMITH_TRACING=false USRA_FAKE_CLAUDE=0 tsx --test --test-concurrency=1 --env-file-if-exists=.env test/*.test.ts",
     "evals": "USRA_DB=usra_eval USRA_FAKE_CLAUDE=0 tsx --env-file-if-exists=.env evals/run.ts",
     "evals:rag": "USRA_DB=usra_eval USRA_FAKE_CLAUDE=0 LANGSMITH_TRACING=false tsx --env-file-if-exists=.env evals/rag.ts",
+    "costs": "LANGSMITH_TRACING=false tsx --env-file-if-exists=.env evals/costs.ts",
     "rag:backfill": "LANGSMITH_TRACING=false tsx --env-file-if-exists=.env src/rag/backfill.ts",
     "mcp": "tsx --env-file-if-exists=.env src/mcp/server.ts",
     "mcp:token": "tsx --env-file-if-exists=.env src/mcp/token.ts",

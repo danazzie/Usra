@@ -1,17 +1,13 @@
-import { Image } from 'expo-image';
 import { PressableFeedback } from 'heroui-native';
 import { ScrollView, Text, View } from 'react-native';
 
+import { Avatar } from '@/components/avatar';
 import { usePeople } from '@/state/people';
 
 function Portrait({ who, selected }: { who: string; selected: boolean }) {
-  const { look } = usePeople();
-  const l = look(who);
   return (
     <View className={`size-[30px] items-center justify-center rounded-full ${selected ? 'bg-ink' : 'bg-white'}`}>
-      <View className="size-[26px] overflow-hidden rounded-full" style={{ backgroundColor: l.fill }}>
-        <Image source={l.portrait} style={{ width: 26, height: 26, transform: [{ scale: 1.12 }] }} />
-      </View>
+      <Avatar who={who} size={26} />
     </View>
   );
 }

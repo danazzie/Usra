@@ -48,6 +48,16 @@ seed() {
     && psql -Xq -v ON_ERROR_STOP=1 -d "$DB" -f "$ROOT/db/seed/demo_history.sql" >/dev/null \
     && psql -Xq -v ON_ERROR_STOP=1 -d "$DB" -f "$ROOT/db/seed/demo_actions.sql" >/dev/null \
     && psql -Xq -v ON_ERROR_STOP=1 -d "$DB" -f "$ROOT/db/seed/demo_guidance.sql" >/dev/null && echo "seeded the demo family"
+  seed_more
+}
+
+seed_more() {
+  # Layla and the fuller histories. Not in the eval copy, so eval scores stay comparable with saved runs.
+  if [[ "$DB" == usra_eval ]]; then return; fi
+  if psql -XAtq -d "$DB" -c "select 1 from public.schema_migrations where name='seed_more'" | grep -q 1; then return; fi
+  psql -Xq -v ON_ERROR_STOP=1 -d "$DB" -f "$ROOT/db/seed/demo_more.sql" >/dev/null
+  psql -XAtq -d "$DB" -c "insert into public.schema_migrations (name) values ('seed_more')"
+  echo "added Layla and more demo entries"
 }
 
 case "${1:-}" in
@@ -60,7 +70,8 @@ case "${1:-}" in
     migrate; roles
     if ! psql -XAtq -d "$DB" -c "select 1 from public.schema_migrations where name='seed'" | grep -q 1; then
       seed; psql -XAtq -d "$DB" -c "insert into public.schema_migrations (name) values ('seed')"
-    fi ;;
+    fi
+    seed_more ;;
   start) start ;;
   stop) pg_ctl -D "$DATA" -m fast stop ;;
   status) pg_ctl -D "$DATA" status ;;

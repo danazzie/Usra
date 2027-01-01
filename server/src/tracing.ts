@@ -55,6 +55,9 @@ export function usageMetadata(model: string, u: Usage) {
   return meta;
 }
 
+/** US dollars for one call, or null for a model with no price listed. */
+export const callCost = (model: string, u: Usage) => (usageMetadata(model, u).total_cost as number | undefined) ?? null;
+
 // ---------- Spending less: saved answers, fake mode and a budget ----------
 // USRA_CLAUDE_CACHE=record  keep every answer in server/evals/cache and reuse it for the same request
 // USRA_CLAUDE_CACHE=replay  saved answers only; a request with none fails instead of calling Claude

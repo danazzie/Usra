@@ -72,6 +72,8 @@ try {
   const seeds = ['demo_family', 'demo_history', 'demo_actions', 'demo_guidance'];
   const sql = seeds.map((s) => withoutPsql(readFileSync(path.join(dir, 'seed', `${s}.sql`), 'utf8'))).join('\n;\n');
   await apply('seed', sql);
+  // Added later: also reaches databases that were seeded before it existed.
+  await apply('seed_more', withoutPsql(readFileSync(path.join(dir, 'seed', 'demo_more.sql'), 'utf8')));
 } finally {
   await client.end();
 }
