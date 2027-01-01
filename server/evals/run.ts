@@ -228,7 +228,7 @@ const expectedDated = (e: Record<string, any>) => (e.appointments ?? [])
 async function docsSuite() {
   const saved = savedOutputs();
   const labels = JSON.parse(readFileSync(path.join(DOCS, 'manifest.json'), 'utf8')) as DocLabel[];
-  const dataset = await syncDataset('usra-documents-golden', 'Fictional Ahtama health documents with golden labels',
+  const dataset = await syncDataset('usra-documents-golden', 'Fictional Usra health documents with golden labels',
     labels.map((d) => ({ inputs: { id: d.id, file: fileFor(d.id), kind: d.kind, difficulty: d.difficulty }, reference_outputs: { expected: d.expected, notes: d.notes }, metadata: { difficulty: d.difficulty } })));
   const data = await examplesOf(dataset);
   estimate(data.length, 0.12);

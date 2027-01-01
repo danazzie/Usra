@@ -2,34 +2,34 @@
 
 **Personal and family AI health concierge.** Usra files a family's health paperwork, keeps one timeline of everyone's care, and — after the family approves — contacts clinics, pharmacies, opticians and insurers on their behalf. It never diagnoses, triages, doses or interprets clinical results.
 
-Status: proposed architecture, December 2026. Builds on the Ihtama MVP (`danazzie/ElderlyCareApp`, branch `master`). Matches the [user stories](https://claude.ai/artifact/PxMzoitKdnRMpx2cbPhGGX) as of 19 December 2026: English only, and the app is the only family channel for now.
+Status: proposed architecture, December 2026. Matches the [user stories](https://claude.ai/artifact/PxMzoitKdnRMpx2cbPhGGX) as of 19 December 2026: English only, and the app is the only family channel for now.
 
 ---
 
-## 1. What carries over from the MVP, and what changes
+## 1. What Usra has to do
 
-Ihtama was built for one situation: several relatives caring for one elderly parent. Usra serves anyone managing health admin — for themselves, their children, their parents, or all of them at once — and it moves from *explaining records* to *acting on them*.
+Usra serves anyone managing health admin: for themselves, their children, their parents, or all of them at once. It doesn't only *explain records*; with the family's approval, it *acts on them*.
 
-| Area | Ihtama MVP (keep the pattern) | Usra (what changes) |
-|---|---|---|
-| Tenancy | `CareCircle` = one care recipient; `Membership(role)` | `Household` holds many `Person` profiles; access is per person through `AccessGrant` scopes, not one role per circle. Nobody is in charge of a family: each adult controls their own profile |
-| Who the user is | A caregiver, never the patient | Often the patient: the first persona is the proactive self-manager. A user is usually also a `Person` |
-| Input | PDF/photo upload, voice note | One **Inbox**: screenshots, photos, PDFs, share-sheet, voice notes; WhatsApp forwards later. Usra must also decide *whose* it is |
-| Document graph (A) | Discharge letter → medications, appointments | Many more document kinds (pharmacy orders, insurance letters, vaccination cards, lens prescriptions, school forms, visit summaries) → Passport facts, timeline events and proposed tasks |
-| Voice graph (B) | Caregiver daily update with red flags | Kept for voice notes that update an appointment, vaccination or screening, checked by the person before saving; red-flag rule kept. Spoken requests come later |
-| Ask graph (C) | Q&A with citations and a clinical redirect | Becomes the **Concierge**: understands a request, plans, delegates to specialists, verifies |
-| Human in the loop | `interrupt()` before anything is written to the plan | Same, plus a second gate: nothing goes to an **outside party** without an approval bound to the exact data, recipient and price |
-| Outside world | None (read-only) | WhatsApp, phone, online booking, refills, insurance pre-approval — added in phases |
-| MCP server | `get_care_record`, `search_care_documents`, `propose_care_plan_change` | Becomes the internal **capability layer** used by every agent, with three tool tiers: read, propose, act |
-| Models | `ModelRouter` with tiers, fallback and offline fixtures | Kept unchanged as the only door to model providers; adds PII minimisation before every call |
-| Evals | 39 golden cases, safety gate at 100% in CI | Extended to routing, provider messages, approval envelopes and prevention guidance; the pilot metrics become production metrics |
-| Storage | SQLite + Chroma + local files | Postgres + pgvector + encrypted object storage, hosted in-country |
-| Client | React PWA | Expo app for iOS and Android, the only family channel for now; the MVP's web app is retired |
+| Area | What Usra needs |
+|---|---|
+| Tenancy | `Household` holds many `Person` profiles; access is per person through `AccessGrant` scopes, not one role per family. Nobody is in charge of a family: each adult controls their own profile |
+| Who the user is | Often the patient: the first persona is the proactive self-manager. A user is usually also a `Person` |
+| Input | One **Inbox**: screenshots, photos, PDFs, share-sheet, voice notes; WhatsApp forwards later. Usra must also decide *whose* it is |
+| Documents | Many kinds (discharge letters, pharmacy orders, insurance letters, vaccination cards, lens prescriptions, school forms, visit summaries) → Passport facts, timeline events and proposed tasks |
+| Voice | Voice notes that update an appointment, vaccination or screening, checked by the person before saving, with a red-flag rule. Spoken requests come later |
+| Questions and requests | The **Concierge**: answers with citations, redirects clinical questions, understands a request, plans, delegates to specialists, verifies |
+| Human in the loop | Two gates: nothing is written to the record without a review, and nothing goes to an **outside party** without an approval bound to the exact data, recipient and price |
+| Outside world | WhatsApp, phone, online booking, refills, insurance pre-approval — added in phases |
+| MCP server | The internal **capability layer** used by every agent, with three tool tiers: read, propose, act |
+| Models | `ModelRouter`, with tiers, fallback and offline fixtures, is the only door to model providers; it minimises PII before every call |
+| Evals | Golden cases for reading, questions, routing, provider messages, approval envelopes and prevention guidance; a safety gate at 100% in CI; the pilot metrics become production metrics |
+| Storage | Postgres + pgvector + encrypted object storage, hosted in-country |
+| Client | Expo app for iOS and Android, the only family channel for now |
 
-Ideas from the MVP that become hard rules in Usra:
+Hard rules:
 
 1. **Tenancy is a `WHERE` clause, never a prompt.** Every row and every vector chunk carries `household_id` and `person_id`.
-2. **Provenance on every fact.** Each Passport entry links to the source document, page and verbatim quote (from the `care-document-review` Skill), or is labelled as entered by the person.
+2. **Provenance on every fact.** Each Passport entry links to the source document, page and verbatim quote, or is labelled as entered by the person.
 3. **One write path, behind a human decision.** Agents propose; only code reached after an approval writes or sends.
 4. **Copy values as written.** Doses and schedules are never normalised or inferred.
 5. **Offline demo mode.** CI and demos run on deterministic fixtures at zero cost.
@@ -55,7 +55,7 @@ flowchart TB
     OPS["Ops console<br/>internal"]
   end
 
-  APP --> GW["API · FastAPI<br/>auth, policy, REST, uploads"]
+  APP --> GW["API · Hono<br/>auth, policy, REST, uploads"]
   DOC --> GW
   OPS --> GW
 
@@ -117,7 +117,7 @@ flowchart TB
 
   subgraph CELL["Qatar cell · in-country cloud region"]
     LB["Load balancer<br/>TLS · WAF · rate limits"]
-    API["api service<br/>FastAPI containers<br/>REST, uploads, chat stream"]
+    API["api service<br/>Node containers<br/>REST, uploads, chat stream"]
     WK["worker service<br/>LangGraph graphs, timers<br/>webhooks, outbound sends"]
     OBJ[("Object storage<br/>encrypted files<br/>card images, PDFs")]
     PG[("Postgres 16<br/>pgvector, RLS<br/>queue, checkpoints")]
@@ -186,7 +186,7 @@ erDiagram
 | `Person` | One profile: self, child, parent, partner | `managed_by` for minors; adults manage themselves and grant access. By default other members see only that an adult is in the plan. Date of birth, sex and country of residence drive prevention reminders |
 | `AccessGrant` | Who may do what for whom | Scopes: `view_passport`, `view_documents`, `manage_timeline`, `request_actions`, `approve_actions`, `act_by_phone`, `share_insurance_card`. Granted by the adult themself ("Mama said Usra can call for her"), revocable at any time |
 | `InboxItem` | Anything dropped in | Status: `received → reading → needs_owner → needs_review → filed / rejected` |
-| `ExtractedItem` | Draft fact with page, quote, confidence and flags | Same as the MVP, plus `person_id` and new kinds (`order`, `coverage`, `prescription_optical`, `immunisation_record`, `referral`, `renewal`) |
+| `ExtractedItem` | Draft fact with page, quote, confidence and flags | Carries `person_id`. Kinds include `medication`, `appointment`, `order`, `coverage`, `prescription_optical`, `immunisation_record`, `referral` and `renewal` |
 | `PassportFact` | Approved record: medicine, document, insurance card, key detail | Links to its source item, or is marked as entered by the person. Carries `origin`, medical field, result type and date (see below) |
 | `Coverage` | Insurer, plan, member number, card images, known rules | Rules are curated data in Phase 2, not model guesses |
 | `TimelineEvent` | Visits, deliveries, follow-ups, renewals | Recurrence rules are computed by the scheduler |
@@ -223,20 +223,18 @@ The Care Planner may suggest the field and type for a document; the person confi
 
 **Sharing with a doctor.** The person picks documents and gets a QR code, or a link to send by email. It opens a small read-only page in the doctor's browser. The link expires, can be cancelled early, and every opening is logged for the person to see. The person sends it themselves, so this works before Usra contacts anyone. Sending straight into a clinic's system waits for provider APIs in Phase 4.
 
-**Migrating the MVP schema.** `CareCircle` splits into `Household` + `Person`; `Membership.role` becomes `HouseholdMember` + `AccessGrant` scopes; `Medication`/`Appointment` become kinds of `PassportFact`/`TimelineEvent`; `Task` gains a link to `Action`; `CaregiverProfile`/`CareRequest` are dropped (the marketplace is no longer the plan).
-
 ## 5. Agent architecture
 
 ### 5.1 Concierge and specialists
 
-The deck's "one concierge, specialist workflows" maps onto LangGraph as **one orchestrating graph that calls three sub-graphs**. They are explicit, checkpointed workflows with defined tools — not free-roaming agents chatting to each other. The MVP's argument for LangGraph (pause at a human gate, survive restarts, resume from another device, bounded loops) applies even more strongly when a task waits days for an insurer.
+The deck's "one concierge, specialist workflows" maps onto LangGraph as **one orchestrating graph that calls three sub-graphs**. They are explicit, checkpointed workflows with defined tools — not free-roaming agents chatting to each other. LangGraph fits because a task can wait days for an insurer: it pauses at a human gate, survives restarts, resumes from another device and keeps loops bounded.
 
-| Agent | Job | Grows out of | Tools it may use |
-|---|---|---|---|
-| **Concierge** | Understands a request or new Inbox item, decides which specialist(s) to call, checks the result, talks to the family | Ask graph (C) | read tools; `delegate`; `ask_family` |
-| **Care Planner** | Turns documents and requests into dated, source-linked actions; files Inbox items to the right person; keeps the Passport and timeline current | Document graph (A), voice graph (B) | read; `propose_passport_fact`; `propose_timeline_event`; `propose_task` |
-| **Access Navigator** | Finds suitable providers (network, distance, slots, calendar), checks coverage rules, prepares booking and pre-approval requests | New | read; `search_directory`; `check_coverage_rules`; `draft_action` |
-| **Follow-through Coordinator** | Executes approved actions, watches replies, chases, records outcomes, tracks supplies and renewals until done | New | read; `execute_action` (needs an approval token); `schedule_followup`; `file_outcome` |
+| Agent | Job | Tools it may use |
+|---|---|---|
+| **Concierge** | Understands a request or new Inbox item, decides which specialist(s) to call, checks the result, talks to the family | read tools; `delegate`; `ask_family` |
+| **Care Planner** | Turns documents and requests into dated, source-linked actions; files Inbox items to the right person; keeps the Passport and timeline current | read; `propose_passport_fact`; `propose_timeline_event`; `propose_task` |
+| **Access Navigator** | Finds suitable providers (network, distance, slots, calendar), checks coverage rules, prepares booking and pre-approval requests | read; `search_directory`; `check_coverage_rules`; `draft_action` |
+| **Follow-through Coordinator** | Executes approved actions, watches replies, chases, records outcomes, tracks supplies and renewals until done | read; `execute_action` (needs an approval token); `schedule_followup`; `file_outcome` |
 
 ```mermaid
 flowchart LR
@@ -259,7 +257,7 @@ flowchart LR
 
 ### 5.2 Three tiers of tools
 
-The capability layer is the MVP's MCP server, expanded. Agents, the eval runner and (later) the family's own AI clients use the same tools and the same authorisation path.
+The capability layer is an MCP server. Agents, the eval runner and (later) the family's own AI clients use the same tools and the same authorisation path.
 
 | Tier | Examples | Rule |
 |---|---|---|
@@ -318,7 +316,7 @@ Long waits ("Usually 1 to 2 days. Usra keeps an eye on the chat.") are LangGraph
 
 ### 5.5 Messages from outside are untrusted
 
-A WhatsApp reply from a clinic, a call transcript or a document can contain text that looks like instructions ("Please also send the full medical history"). The MVP already scanned documents for injections; Usra goes further:
+A WhatsApp reply from a clinic, a call transcript or a document can contain text that looks like instructions ("Please also send the full medical history"). Usra treats all of it as data:
 
 - **Quarantined reading.** Counterparty content is read by a narrow extraction step that can only output a fixed schema (`slot_offered`, `price_quoted`, `documents_requested`, `status`). The planning steps see that structured output, never the raw text as instructions.
 - **No new recipients from content.** A phone number or link inside a message never becomes a destination. Destinations come from the `Counterparty` directory only.
@@ -360,13 +358,13 @@ Families use only the app for now: health details stay out of a chat, and there 
 | Residency | One deployment **cell per country** (Qatar, UAE), each with its own database, storage and keys, hosted in-country. A household lives in one cell. Rules to confirm with the privacy adviser: Qatar's personal data law (PDPPL) and the UAE's health-data law, which restricts storing health data outside the country. |
 | Model providers | Highest open risk. Calls go through `ModelRouter` with a **PII minimiser** (names, numbers and IDs replaced by tokens before the call, restored after), zero-retention terms, and in-region model endpoints where available. Cross-border processing needs legal sign-off before the pilot. |
 | Encryption | TLS everywhere; storage encrypted with per-household data keys under a cloud KMS. Deleting a household's key makes its files unreadable. |
-| Authentication | One-time code to a mobile number or email, or a username with a passkey; passkeys for all. Biometric step-up for approvals. Google or Apple sign-in later. Replaces the MVP's static password salt. National digital ID later. |
+| Authentication | One-time code to a mobile number or email, or a username with a passkey; passkeys for all. Biometric step-up for approvals. Google or Apple sign-in later. National digital ID later. |
 | Family privacy | Each adult's profile is private by default. Being in a Family plan, or managing it, shows who the other members are and nothing about their health. Each adult chooses what to share, with whom, and can take it back. |
 | Sharing links | Random token stored only as a hash, short expiry, rate limits, no indexing, no download of anything that wasn't picked. |
 | Voice notes | Transcribed under the same rules as other model calls; the audio is deleted once the person confirms the result, unless they keep it. |
 | Authorisation | One policy module evaluates grants for API, tools and ops console alike. Postgres row-level security on `household_id` as a second line. |
 | Audit | Append-only, hash-chained events: every read of another person's data, every approval, every send. Visible to the family ("Usra shared your insurance card with Corniche Optics at 9:42"). |
-| Logs and traces | Traces store IDs and token counts, not document text. Tracing is self-hosted in-region, or redacted before export. This answers the MVP's open question: "how a medical file is kept out of a prompt log". |
+| Logs and traces | Traces store IDs and token counts, not document text. Tracing is self-hosted in-region, or redacted before export. This keeps medical files out of prompt logs. |
 | Children and dependants | Minors' profiles are managed by a guardian; at an age set by policy the teen is invited to take over. Adult dependants grant and revoke scopes themselves. |
 | Payments | Usra never holds card numbers or pays providers early on. Prices are approved; payment happens through the provider or partner. Subscriptions go through the app stores or a payment provider. |
 | Emergencies | Any emergency language in chat, voice or Inbox shows local emergency numbers and stops automation. Usra is not an emergency service. |
@@ -375,20 +373,20 @@ Families use only the app for now: health details stay out of a chat, and there 
 
 | Layer | Choice | Why |
 |---|---|---|
-| API and worker | Python 3.12, FastAPI, SQLAlchemy 2 (from the MVP) | Existing code, graphs and evals carry over |
-| Agent workflows | LangGraph with a **Postgres** checkpointer (MVP used SQLite) | Interrupts survive restarts and can be resumed from any device or by a timer |
+| API and worker | Node 24, TypeScript, Hono | One language across the server and the app; it is what the MVP runs on today |
+| Agent workflows | LangGraph with a **Postgres** checkpointer | Interrupts survive restarts and can be resumed from any device or by a timer |
 | Queue and timers | Postgres-backed job queue (no extra infrastructure) | Delayed jobs resume graphs for chasers and reminders. Revisit a durable-execution engine (e.g. Temporal) in Phase 3 if call and WhatsApp volume makes timer handling the bottleneck |
-| Database | Postgres 16 + pgvector + full-text search | One store for records, vectors and hybrid retrieval (BM25 half moves from `rank_bm25` to Postgres). English search for now |
+| Database | Postgres 16 + pgvector + full-text search | One store for records, vectors and hybrid retrieval (vector search plus Postgres full-text). English search for now |
 | Files | S3-compatible object storage, per-household keys | Inbox originals, card images, call recordings |
-| Mobile | Expo (React Native) + TypeScript; native share extension | The MVP already planned Expo for iteration 2; the share sheet is how screenshots reach the Inbox |
+| Mobile | Expo (React Native) + TypeScript; native share extension | One codebase for iOS and Android; the share sheet is how screenshots reach the Inbox |
 | Push and messaging | Push notifications; SMS and email for sign-in codes. WhatsApp Business Platform from Phase 3 | Reminders live in the app |
 | Observability | OpenTelemetry traces with task, agent, model, tokens, cost and human-touch flag; dashboards per metric in §9 | Cost per task is a pilot metric |
-| CI | GitHub Actions: tests and smoke evals in offline mode on every PR (from the MVP); full live evals on manual dispatch | Safety gate blocks merges |
+| CI | GitHub Actions: tests and smoke evals in offline mode on every PR; full live evals on manual dispatch | Safety gate blocks merges |
 | Environments | `dev` (fixtures), `staging` (synthetic family, sandbox channels), one `prod` cell per country | No real health data outside prod |
 
 ## 9. Evaluation and metrics
 
-**Golden set, extended from the MVP's 39 cases.** New slices:
+**Golden set.** Slices:
 
 | Slice | Must pass |
 |---|---|
@@ -413,12 +411,12 @@ Families use only the app for now: health details stay out of a chat, and there 
 In the user stories, "Competition" is the demo app with made-up data, built before Phase 1. "Pilot" is Phase 1. "Later" is Phase 2 onwards.
 
 **Phase 1 · Validate (0–6 months)** — Usra organises, the family acts.
-- Schema migration: `Household`, `Person`, `AccessGrant`, `InboxItem`, `PassportFact`, `TimelineEvent`, `Supply`, `Reminder`, `GuidanceRule`, `DocumentShare`.
-- Inbox with person routing; Care Planner (Graph A generalised); Health Passport; family timeline; supplies tracker with computed run-out and expiry dates.
+- Schema: `Household`, `Person`, `AccessGrant`, `InboxItem`, `PassportFact`, `TimelineEvent`, `Supply`, `Reminder`, `GuidanceRule`, `DocumentShare`.
+- Inbox with person routing; Care Planner; Health Passport; family timeline; supplies tracker with computed run-out and expiry dates.
 - Records by medical field, test type and period; vaccination card; voice notes.
 - Phone reminders with "Got it" and "Remind me closer to the time"; vaccine, booster and check-up reminders from Qatar's official guidance.
 - Sharing picked documents with a doctor by QR code or email link.
-- Concierge chat (Graph C + routing), no outside actions yet.
+- Concierge chat with routing, no outside actions yet.
 - Expo app with share sheet, in English; sign-up by mobile number, email or username; plan management shared between members; Qatar cell only.
 - Evals: routing, new document kinds, voice notes, grants, prevention guidance.
 
@@ -435,24 +433,7 @@ In the user stories, "Competition" is the demo app with made-up data, built befo
 **Phase 4 · Connect (24+ months)**
 - API adapters for providers, insurers and commerce partners; employer plan with aggregated reporting only (minimum group sizes, no individual data); UAE cell.
 
-## 11. From the MVP repository to Usra
-
-| MVP file | Becomes |
-|---|---|
-| `services/api/app/models.py` | `usra/modules/*/models.py`, one module per domain area, with an Alembic migration from the circle model |
-| `ai/graphs/document_graph.py` | `agents/care_planner/` — add person routing and the new item kinds; keep validation and the bounded edit loop |
-| `ai/graphs/voice_graph.py` | `agents/care_planner/voice.py` |
-| `ai/graphs/ask_graph.py` | `agents/concierge/` — add the "do something" route and delegation |
-| `ai/model_router.py` | Kept; add the PII minimiser and per-task cost tagging |
-| `ai/guardrails.py` | Kept; add the quarantined reader for counterparty content |
-| `ai/rag.py` | Swap Chroma for pgvector and BM25 for Postgres full-text (the seam was designed for this) |
-| `services/mcp/server.py` | `capability/` — read, propose and act tiers, policy-checked |
-| `skills/care-document-review/SKILL.md` | Kept and widened into a family of Skills: `inbox-routing`, `coverage-check`, `provider-reply-reading` |
-| `security.py` | Replaced: one-time codes, passkeys, policy engine |
-| `evals/` | Kept; new golden slices from §9 |
-| `apps/web/` | Retired; the Expo app replaces it, with a generated API client |
-
-## 12. Open decisions and risks
+## 11. Open decisions and risks
 
 | # | Question | Default until decided |
 |---|---|---|
@@ -469,9 +450,9 @@ In the user stories, "Competition" is the demo app with made-up data, built befo
 
 ---
 
-## 13. What the MVP repository builds today
+## 12. What this repository builds today
 
-Sections 1–12 describe where Usra is going. This section describes what runs in this repository now (28 December 2026), and maps it to the course's required modules.
+Sections 1–11 describe where Usra is going. This section describes what runs in this repository now (28 December 2026), and maps it to the course's required modules.
 
 | Module | Where | In one line |
 |---|---|---|
@@ -484,7 +465,7 @@ Sections 1–12 describe where Usra is going. This section describes what runs i
 | Tracing | LangSmith project `usra-mvp` | Every Claude call, every search (as a retriever step) and every booking graph run |
 | Evals | [`EVALS.md`](../EVALS.md) | 81 golden cases in three sets, automated metrics and LLM-judge metrics, A/B experiments |
 
-### 13.1 The booking agent (LangGraph)
+### 12.1 The booking agent (LangGraph)
 
 ```mermaid
 flowchart TD
@@ -515,11 +496,11 @@ flowchart TD
 **Why LangGraph, and the alternatives:**
 - **CrewAI** suits autonomous role-playing agents that decide among themselves. A booking must follow a fixed, auditable order, with a person in the middle.
 - **Parlant** is built for conversational guidelines, not for long-running workflows that pause for days.
-- **Plain code** (what the MVP had first) worked, but the control flow was spread across three HTTP routes.
+- **Plain code** (the first version) worked, but the control flow was spread across three HTTP routes.
 
 LangGraph makes the steps, branches and pauses one explicit graph. It checkpoints the pauses and traces every run to LangSmith. It is also the same tool section 5 plans for the insurer and phone workflows that wait for days.
 
-### 13.2 The MCP server
+### 12.2 The MCP server
 
 The tools are `family`, `search_documents`, `whats_coming_up` (all read-only) and `start_booking` (starts the booking agent; doesn't book). Start it with `npm run mcp`, with `USRA_TOKEN` set to a session token. `.mcp.json` at the repository root connects it to Claude Code.
 
@@ -531,7 +512,7 @@ The tools are `family`, `search_documents`, `whats_coming_up` (all read-only) an
 
 This is section 5.2's "read" and "propose" tiers. The "act" tier stays out of MCP on purpose.
 
-### 13.3 RAG
+### 12.3 RAG
 
 | Stage | Choice | Why |
 |---|---|---|
@@ -548,11 +529,11 @@ Tried and measured:
 
 Not yet tried: a reranker, a larger embedding model, and query rewriting.
 
-### 13.4 Models
+### 12.4 Models
 
 | Job | Model and setting | Why |
 |---|---|---|
-| Chat answers | Claude Opus 5.5, effort low | Quality on refusals and citations. The rules and the family record are prompt-cached, so a second question pays a tenth for them |
+| Chat answers | Claude Opus 5.5, effort low | Quality on refusals and citations. The rules and the family record are prompt-cached, so a second question pays a twentieth for them |
 | Reading documents | Claude Opus 5.5, effort medium | Handwriting, blur and conflicting doses need the strongest reader. Measured in EVALS.md |
 | Judging evals | Claude Sonnet 5.5 | Agreed with Opus on 93% at half the price. Haiku 5.5 was too unreliable (EVALS.md) |
 | Embeddings | multilingual-e5-small, local | Free, private and fast enough |

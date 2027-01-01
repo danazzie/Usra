@@ -1,8 +1,8 @@
-# Ahtama fictional sample documents
+# Usra fictional sample documents
 
 FICTIONAL SAMPLE DOCUMENT — created for software testing. Not issued by any hospital, clinic or pharmacy. No real patient is represented. Not medical advice.
 
-Patient thread: all documents concern the same fictional care recipient (Mr. Ahmed Al-Karim, MRN SAMPLE-2048-DOH) so they can be loaded into one care circle in chronological order (Sep 2026 → Dec 2026) and test cross-document reconciliation (dose changes, moved appointments, stopped medicines).
+Patient thread: all documents concern the same fictional care recipient (Mr. Ahmed Al-Karim, MRN SAMPLE-2048-DOH) so they can be loaded into one person's record in chronological order (Sep 2026 → Dec 2026) and test cross-document reconciliation (dose changes, moved appointments, stopped medicines).
 
 | # | File | Kind | Difficulty | Tests |
 |---|---|---|---|---|
