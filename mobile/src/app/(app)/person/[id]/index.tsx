@@ -132,11 +132,13 @@ function PersonRecordScreen({ record }: { record: PersonRecord }) {
         <RecordRow title="Vaccines and check-ups" note={preventionNote} href={{ pathname: '/person/[id]/prevention', params: { id: person.id } }} />
         {([
           ['vaccinations', 'Vaccination card', (n: number) => (n === 0 ? 'Nothing recorded yet' : `${n} vaccination${n === 1 ? '' : 's'}`)],
+          ['visits', 'Appointments and visits', (n: number) => (n === 0 ? 'None yet' : `${n} in the record`)],
           ['results', 'Results', (n: number) => (n === 0 ? 'No results yet' : `${n} result${n === 1 ? '' : 's'}, by type`)],
-          ['visits', 'Visits and appointments', (n: number) => (n === 0 ? 'None yet' : `${n} in the record`)],
+          ['medicines', 'Medicines', (n: number) => (n === 0 ? 'None from documents yet' : `${n} in the record`)],
+          ['other', 'Other', (n: number) => (n === 0 ? 'Nothing yet' : `${n}: instructions, insurance, contacts`)],
           ['all', 'Everything', (n: number) => `${n} in all, by field and date`],
         ] as const).map(([view, title, note], index, all) => (
-          <RecordRow key={view} title={title} note={note(record.counts[view])} href={{ pathname: '/person/[id]/records', params: { id: person.id, view } }} last={index === all.length - 1} />
+          <RecordRow key={view} kind={view === 'all' ? undefined : view} title={title} note={note(record.counts[view])} href={{ pathname: '/person/[id]/records', params: { id: person.id, view } }} last={index === all.length - 1} />
         ))}
       </Section>
 
@@ -146,7 +148,7 @@ function PersonRecordScreen({ record }: { record: PersonRecord }) {
         ) : (
           <>
             {record.documents.length === 0 && <Text className="py-2 text-start font-normal text-[15px] text-ink-2">No documents yet.</Text>}
-            {record.documents.slice(0, 5).map((d) => <RecordRow key={d.id} title={d.title} note={dayLabel(d.date, today)} href={`/document/${d.id}`} />)}
+            {record.documents.slice(0, 5).map((d) => <RecordRow key={d.id} kind={d.group ?? 'other'} title={d.title} note={`${d.groupLabel ? `${d.groupLabel} · ` : ''}${dayLabel(d.date, today)}`} href={`/document/${d.id}`} />)}
             <PressableFeedback onPress={() => router.push({ pathname: '/add', params: { person: person.id } })} accessibilityRole="button" className="min-h-12 flex-row items-center gap-2">
               <Icon name="plus" color={colors.wine} size={18} strokeWidth={2.2} />
               <Text className="font-bold text-[15px] text-wine">Add a document</Text>

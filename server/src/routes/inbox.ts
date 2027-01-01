@@ -13,6 +13,7 @@ import { demoPhoto } from '../demo-photos.ts';
 import { samples, type SampleId } from '../samples.ts';
 import { afterReply } from '../background.ts';
 import { deleteStored, extensionFor, fileLink, saveFile, sha256 } from '../storage.ts';
+import { documentGroup, documentLabel, foundKinds } from '../record-groups.ts';
 import { localDate } from './week.ts';
 
 export const inboxRoutes = new Hono<AuthEnv>();
@@ -37,7 +38,7 @@ export async function myHousehold(db: Db, userId: string) {
 
 const summaryColumns = `
   i.id, i.person_id, i.title, i.original_filename, i.content_type, i.source_channel, i.status, i.status_reason,
-  i.medical_field, to_char(i.document_date, 'YYYY-MM-DD') AS document_date, i.created_at, i.updated_at,
+  ${foundKinds}, i.medical_field, to_char(i.document_date, 'YYYY-MM-DD') AS document_date, i.created_at, i.updated_at,
   (SELECT count(*) FROM usra.extracted_items e WHERE e.inbox_item_id = i.id)::int AS found_count,
   (SELECT count(*) FROM usra.extracted_items e WHERE e.inbox_item_id = i.id AND 'recommended' = ANY (e.flags))::int AS recommended_count`;
 
@@ -47,6 +48,8 @@ const summary = (r: Row, tz: string) => ({
   title: r.title ?? r.original_filename?.replace(/\.[a-z0-9]{2,4}$/i, '') ?? 'Document',
   contentType: r.content_type,
   channel: r.source_channel,
+  group: documentGroup(r.found_kinds),
+  groupLabel: documentLabel(r.found_kinds),
   /** reading = Usra is on it; problem = it stopped, with a reason; owner = asks whose it is; review = check it; filed. */
   state: r.status === 'reading' ? 'reading'
     : r.status === 'received' ? (r.status_reason ? 'problem' : 'reading')

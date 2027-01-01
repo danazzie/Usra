@@ -6,6 +6,7 @@ import { after, before, test } from 'node:test';
 import pg from 'pg';
 
 import { config } from '../src/config.ts';
+import { documentGroup, documentLabel } from '../src/record-groups.ts';
 
 const BASE = process.env.USRA_URL ?? 'http://localhost:8787';
 const SARA = '5a5a0000-0000-4000-8000-000000000001';
@@ -96,4 +97,28 @@ test('adults’ records stay private: Mama cannot open Sara’s', async () => {
   assert.equal((await mama(`/people/${SARA_PERSON}/records`)).status, 404);
   assert.equal((await mama(`/people/${SARA_PERSON}/coverage/number`, { method: 'POST' })).status, 404);
   assert.equal((await mama(`/people/${SARA_PERSON}/records`, { json: { kind: 'visit', label: 'x', date: '2024-01-01' } })).status, 404);
+});
+
+test('each kind of record is in one group, and documents say what they mostly are', async () => {
+  const all = (await sara(`/people/${OMAR}/records`)).body.items;
+  let total = 0;
+  for (const view of ['vaccinations', 'visits', 'results', 'medicines', 'other']) {
+    const part = (await sara(`/people/${OMAR}/records?view=${view}`)).body.items;
+    assert.ok(part.every((i: any) => i.group === view), view);
+    total += part.length;
+  }
+  assert.equal(total, all.length, 'nothing is missing or counted twice');
+  assert.ok(all.some((i: any) => i.group === 'vaccinations') && all.some((i: any) => i.group === 'visits'));
+
+  const groups = ['vaccinations', 'visits', 'results', 'medicines', 'other', null];
+  const inbox = (await sara('/inbox')).body.items;
+  assert.ok(inbox.length > 0 && inbox.every((d: any) => groups.includes(d.group)));
+
+  assert.equal(documentGroup(['instruction', 'immunisation_record', 'visit']), 'vaccinations');
+  assert.equal(documentGroup(['instruction', 'appointment']), 'visits');
+  assert.equal(documentGroup(['visit', 'test_result']), 'results');
+  assert.equal(documentGroup(['coverage']), 'other');
+  assert.equal(documentGroup(null), null);
+  assert.equal(documentLabel(['appointment', 'check_up']), 'Appointment');
+  assert.equal(documentLabel(['visit', 'check_up']), 'Visit', 'one that already happened');
 });

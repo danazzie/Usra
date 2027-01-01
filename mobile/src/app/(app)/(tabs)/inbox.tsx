@@ -6,9 +6,11 @@ import { ActivityIndicator, RefreshControl, ScrollView, Text, TextInput, View } 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { api } from '@/api/client';
-import type { InboxSummary } from '@/api/types';
+import type { InboxSummary, RecordGroup } from '@/api/types';
 import { Avatar } from '@/components/avatar';
+import { Chip, ChipRow } from '@/components/filter-chip';
 import { Icon } from '@/components/icons';
+import { KindLabel, recordGroups, recordKinds } from '@/components/record-kind';
 import { Title } from '@/components/screen';
 import { InlineError, Loading } from '@/components/states';
 import { Tag } from '@/components/status';
@@ -41,7 +43,7 @@ function DocumentRow({ document, last }: { document: Found; last: boolean }) {
     <PressableFeedback
       onPress={() => router.push(`/document/${document.id}`)}
       accessibilityRole="button"
-      accessibilityLabel={`${document.title}. ${line}. Added ${dayLabel(document.addedOn, today)}`}
+      accessibilityLabel={`${document.groupLabel ? `${document.groupLabel}. ` : ''}${document.title}. ${line}. Added ${dayLabel(document.addedOn, today)}`}
       className={`flex-row items-center gap-3 py-3.5 ${last ? '' : 'border-b border-rule'}`}
     >
       {document.personId ? (
@@ -52,6 +54,7 @@ function DocumentRow({ document, last }: { document: Found; last: boolean }) {
         </View>
       )}
       <View className="flex-1">
+        {document.group && <View className="mb-1"><KindLabel group={document.group} text={document.groupLabel ?? recordKinds[document.group].name} /></View>}
         <Text numberOfLines={2} className="text-start font-bold text-base leading-[21px] text-ink">{document.title}</Text>
         <Text numberOfLines={2} className="mt-0.5 text-start font-normal text-sm leading-5 text-ink-2">{line}</Text>
         {document.snippet && <Text numberOfLines={2} className="mt-0.5 text-start font-normal text-[13.5px] italic leading-[19px] text-ink-2">“{document.snippet}”</Text>}
@@ -74,6 +77,28 @@ function Section({ title, items }: { title: string; items: Found[] }) {
       <Text accessibilityRole="header" className="mb-1 text-start font-bold text-[17px] text-ink">{title}</Text>
       {items.map((d, index) => <DocumentRow key={d.id} document={d} last={index === items.length - 1} />)}
     </View>
+  );
+}
+
+/** Filed documents, all together or one kind at a time. */
+function Filed({ items }: { items: Found[] }) {
+  const [chosen, setChosen] = useState<RecordGroup | null>(null);
+  const of = (g: RecordGroup) => items.filter((d) => (d.group ?? 'other') === g);
+  const groups = recordGroups.filter((g) => of(g).length > 0);
+  // The last one of a kind may have gone since it was chosen.
+  const group = chosen && groups.includes(chosen) ? chosen : null;
+  return (
+    <>
+      {groups.length > 1 && (
+        <View className="pt-8">
+          <ChipRow label="Kind of document">
+            <Chip label="All" count={items.length} selected={!group} onPress={() => setChosen(null)} />
+            {groups.map((g) => <Chip key={g} label={recordKinds[g].name} icon={recordKinds[g].icon} count={of(g).length} selected={group === g} onPress={() => setChosen(g)} />)}
+          </ChipRow>
+        </View>
+      )}
+      <Section title={group ? `Filed: ${recordKinds[group].name.toLowerCase()}` : 'Filed'} items={group ? of(group) : items} />
+    </>
   );
 }
 
@@ -159,7 +184,7 @@ export default function InboxScreen() {
       ) : inbox.isPending ? <Loading /> : inbox.isError ? <View className="px-5 pt-4"><InlineError error={inbox.error} /></View> : (
         <>
           <Section title="Waiting for you" items={needsYou} />
-          <Section title="Filed" items={filed} />
+          <Filed items={filed} />
           {items.length === 0 && (
             <Text className="px-5 pt-8 text-start font-normal text-[15px] leading-[22px] text-ink-2">
               Nothing here yet. Add a photo of a letter, a prescription or an appointment card, or try one of the samples.
