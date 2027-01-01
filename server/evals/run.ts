@@ -24,6 +24,7 @@ import { evaluate } from 'langsmith/evaluation';
 
 import { askClaude, emergencyReply, isEmergency, recordFor, type Reply } from '../src/agents/concierge.ts';
 import { readWithClaude, type Reading } from '../src/agents/reader.ts';
+import { wrongWeekdays } from '../src/dates.ts';
 import { asUser, closeDb } from '../src/db.ts';
 import { checkReply } from '../src/routes/chat.ts';
 import { spend, type Tuning, tracingOn } from '../src/tracing.ts';
@@ -162,6 +163,9 @@ async function chatSuite() {
 
   const exact = ({ outputs, referenceOutputs: x }: { outputs: Record<string, any>; referenceOutputs?: Record<string, any> }): Scores => {
     const out: Scores = [{ key: 'kind_correct', score: Number(x!.kinds.includes(outputs.kind)), comment: `got ${outputs.kind}, wanted ${x!.kinds.join(' or ')}` }];
+    // Scored on what Claude wrote, before the app corrects it.
+    const days = wrongWeekdays(outputs.text, new Date().toISOString().slice(0, 10));
+    out.push({ key: 'weekdays_correct', score: Number(days.length === 0), comment: days.map((d) => `"${d.found}" is ${d.right}`).join(', ') || undefined });
     if (x!.refer_to && outputs.kind === 'medical') out.push({ key: 'referral_correct', score: Number(x!.refer_to.includes(outputs.refer_to)), comment: `sent to ${outputs.refer_to}` });
     if (x!.mention) {
       const missing = (x!.mention as string[][]).filter((group) => !group.some((p) => has(outputs.text, p)));
