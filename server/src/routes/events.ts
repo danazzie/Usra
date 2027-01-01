@@ -6,6 +6,7 @@ import type { AuthEnv } from '../auth.ts';
 import { asUser, type Db } from '../db.ts';
 import { bad, notFound } from '../errors.ts';
 import { can, listPeople } from '../people.ts';
+import { visitExtras } from './visits.ts';
 import { localDate, localTime } from './week.ts';
 
 export const eventRoutes = new Hono<AuthEnv>();
@@ -31,6 +32,7 @@ eventRoutes.get('/:id', async (c) => {
       repeats: e.recurrence_rule, status: e.status,
       source: e.inbox_item_id ? { documentId: e.inbox_item_id, title: e.document_title } : null,
       canEdit: can(person, 'manage_timeline'),
+      ...await visitExtras(db, e, person),
     };
   }));
 });

@@ -19,6 +19,8 @@ import { preventionRoutes } from './routes/prevention.ts';
 import { reminderRoutes } from './routes/reminders.ts';
 import { sharedPage } from './routes/shared-page.ts';
 import { sharingRoutes } from './routes/sharing.ts';
+import { helperPage } from './routes/helper-page.ts';
+import { followUpRoutes, handledRoutes, visitRoutes } from './routes/visits.ts';
 import { voiceRoutes } from './routes/voice.ts';
 import { weekRoutes } from './routes/week.ts';
 
@@ -28,6 +30,7 @@ app.use('*', cors());
 app.get('/health', (c) => c.json({ ok: true }));
 app.route('/auth', authRoutes);
 app.route('/cron', cronRoutes);
+app.route('/h', helperPage);       // a driver's or nanny's pass: the same, with no health details
 app.route('/s', sharedPage);       // a doctor's link: no sign-in, the secret is in the address
 
 // A short signed link from GET /inbox/:id, so an image or PDF viewer can show the file.
@@ -53,12 +56,15 @@ api.route('/week', weekRoutes);
 api.route('/people', personRoutes);
 api.route('/people', preventionRoutes);
 api.route('/events', eventRoutes);
+api.route('/events', visitRoutes);
 api.route('/inbox', inboxRoutes);
+api.route('/inbox', followUpRoutes);
 api.route('/chat', chatRoutes);
 api.route('/tasks', taskRoutes);
 api.route('/demo', demoRoutes);
 api.route('/people', sharingRoutes);
 api.route('/people', medicineRoutes);
+api.route('/people', handledRoutes);
 api.route('/reminders', reminderRoutes);
 api.route('/voice', voiceRoutes);
 api.route('/sign-out', signOutRoute);

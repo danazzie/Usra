@@ -45,8 +45,8 @@ after(async () => {
   await admin.end();
   reset();
   // demo_actions.sql clears every task and delivery; put the later entries back.
-  execFileSync('bash', [new URL('../../scripts/db.sh', import.meta.url).pathname, 'psql'], {
-    input: readFileSync(new URL('../../db/seed/demo_more.sql', import.meta.url)), stdio: ['pipe', 'ignore', 'inherit'],
+  for (const file of ['demo_more', 'demo_stories']) execFileSync('bash', [new URL('../../scripts/db.sh', import.meta.url).pathname, 'psql'], {
+    input: readFileSync(new URL(`../../db/seed/${file}.sql`, import.meta.url)), stdio: ['pipe', 'ignore', 'inherit'],
   });
 });
 

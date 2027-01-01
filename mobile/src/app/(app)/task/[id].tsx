@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { PressableFeedback } from 'heroui-native';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 
 import { api } from '@/api/client';
@@ -73,7 +73,7 @@ function Chooser({ task, onChosen }: { task: TaskDetail; onChosen: () => void })
                   key={s.id} onPress={() => setPick({ place: o.counterpartyId, slot: s.id })}
                   accessibilityRole="radio" aria-checked={on}
                   accessibilityLabel={`${when(s.startsAt)}${s.clash ? `. ${s.clash}` : ''}`}
-                  className={`min-h-10 justify-center rounded-full px-3 ${on ? 'bg-wine' : s.clash ? 'bg-wait' : 'bg-soft'}`}
+                  className={`min-h-11 justify-center rounded-full px-3 ${on ? 'bg-wine' : s.clash ? 'bg-wait' : 'bg-soft'}`}
                 >
                   <Text className={`font-semibold text-[13px] ${on ? 'text-white' : s.clash ? 'text-wait-ink' : 'text-ink'}`}>{when(s.startsAt)}</Text>
                 </PressableFeedback>
@@ -82,7 +82,7 @@ function Chooser({ task, onChosen }: { task: TaskDetail; onChosen: () => void })
           </View>
         )}
         {selected && slot?.clash && <Text className="mt-2 ps-[34px] text-start font-semibold text-[13px] text-wait-ink">{slot.clash}</Text>}
-        {!o.best && <Text className="mt-2 ps-[34px] text-start font-normal text-[13px] text-ink-3">No free time before the due date.</Text>}
+        {!o.best && <Text className="mt-2 ps-[34px] text-start font-normal text-[13px] text-ink-3">{task.kind === 'change' ? 'No other free time in the next three weeks. Your booking stays as it is.' : 'No free time before the due date.'}</Text>}
       </View>
     );
   };
@@ -97,12 +97,37 @@ function Chooser({ task, onChosen }: { task: TaskDetail; onChosen: () => void })
       <View className="px-5 pt-4">
         <InlineError error={choose.error} />
         {chosen && slot && (
-          <ActionButton label={`Continue with ${plain(chosen.name)}, ${when(slot.startsAt)}`} onPress={() => choose.mutate(slot.id)} />
+          <ActionButton label={`Continue with ${task.kind === 'change' ? '' : `${plain(chosen.name)}, `}${when(slot.startsAt)}`} onPress={() => choose.mutate(slot.id)} />
         )}
       </View>
     </>
   );
 }
+
+/** AP6: what was approved, and what the clinic says now, side by side. */
+function Changes({ changes }: { changes: NonNullable<TaskAction['changes']> }) {
+  return (
+    <View className="mx-5 mb-4 gap-3 bg-wait p-[18px]" style={{ borderRadius: 22 }}>
+      <View>
+        <Text accessibilityRole="header" {...section} className="text-start font-bold text-[17px] leading-[23px] text-wait-ink">The clinic changed something</Text>
+        <Text className="text-start font-normal text-[15px] leading-[21px] text-wait-ink">Nothing is booked. What you approved doesn’t cover this, so Usra asks you again.</Text>
+      </View>
+      {changes.map((c) => (
+        <View key={c.what} accessible accessibilityLabel={`${c.what}. You approved: ${c.was}. Now: ${c.now}`} className="gap-0.5 bg-white p-3.5" style={{ borderRadius: 14 }}>
+          <Text className="text-start font-semibold text-sm text-ink-2">{c.what}</Text>
+          <Text className="text-start font-normal text-sm leading-5 text-ink-2">You approved: {c.was}</Text>
+          <Text className="text-start font-bold text-base leading-[22px] text-ink">Now: {c.now}</Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/** What each kind of request is called when it asks, and what it says once done. */
+const asks: Record<TaskAction['kind'], { hold: string; no: string }> = {
+  book: { hold: 'Hold to book', no: 'Don’t book' }, send_card: { hold: 'Hold to send', no: 'Don’t send' }, call: { hold: 'Hold to send', no: 'Don’t send' },
+  order: { hold: 'Hold to order', no: 'Don’t order' }, change: { hold: 'Hold to move it', no: 'Keep the old time' }, cancel: { hold: 'Hold to cancel it', no: 'Keep the booking' },
+};
 
 function Banner({ tone, title, note, children }: { tone: 'ok' | 'soft' | 'wait'; title: string; note?: string; children?: React.ReactNode }) {
   const box = tone === 'ok' ? 'bg-ok' : tone === 'wait' ? 'bg-wait' : 'bg-soft';
@@ -139,21 +164,26 @@ function Current({ task, a, refresh }: { task: TaskDetail; a: TaskAction; refres
 
   switch (a.state) {
     case 'awaiting_approval': {
-      const book = a.kind === 'book';
+      const need = task.need?.toLowerCase() ?? 'this';
       if (!task.canApprove) return <Banner tone="soft" title="Waiting for their OK" note={`Only ${who} or someone they chose can approve this.`} />;
+      const title = a.kind === 'book' ? `Book ${need} at ${place}?` : a.kind === 'order' ? `Order ${a.item} from ${place}?`
+        : a.kind === 'change' ? `Move ${need} to ${a.startsAt ? when(a.startsAt) : 'the new time'}?` : a.kind === 'cancel' ? `Cancel ${need} at ${place}?` : `Send your insurance card to ${place}?`;
+      const reason = a.kind === 'book' && a.startsAt ? `${when(a.startsAt)} · ${a.channel}` : a.kind === 'order' ? `${a.pack}, the same as last time. The pharmacy checks the prescription first.`
+        : a.from && a.kind === 'change' ? `Now: ${when(a.from)}, at ${place}` : a.from ? `Booked for ${when(a.from)}` : a.purpose;
       return (
         <View className="pt-4">
+          {a.changes && <Changes changes={a.changes} />}
           {a.snoozed && <Text className="px-5 pb-2 text-start font-semibold text-sm text-ink-2">You said later. It’s still here when you’re ready.</Text>}
           <ApprovalCard
-            title={book ? `Book ${task.need?.toLowerCase() ?? 'this'} at ${place}?` : `Send your insurance card to ${place}?`}
-            reason={book && a.startsAt ? `${when(a.startsAt)} · ${a.channel}` : a.purpose}
+            title={title}
+            reason={reason}
             will={[...a.discloses, `Only to ${place}${a.channel === 'WhatsApp' ? ', in this WhatsApp chat' : ''}`]}
             wont={[`Nothing else from ${task.personName === 'You' ? 'your' : `${who}’s`} record`, a.notSentToClinic]}
-            holdLabel={book ? 'Hold to book' : 'Hold to send'}
+            holdLabel={asks[a.kind].hold}
             onApprove={() => decide.mutate('approve')}
             otherAnswers={[
               { label: 'Not now', onPress: () => decide.mutate('later') },
-              { label: book ? 'Don’t book' : 'Don’t send', onPress: () => decide.mutate('decline') },
+              { label: asks[a.kind].no, onPress: () => decide.mutate('decline') },
             ]}
           />
           {error}
@@ -161,6 +191,16 @@ function Current({ task, a, refresh }: { task: TaskDetail; a: TaskAction; refres
       );
     }
     case 'confirmed':
+      if (a.kind === 'order') return <Banner tone="ok" title={`Ordered${a.result.deliveryFrom ? `. It comes ${when(a.result.deliveryFrom)}` : ''}`} note={`${place}${a.result.reference ? ` · Order ${a.result.reference}` : ''}. You pay the courier.`} />;
+      if (a.kind === 'cancel') return <Banner tone="ok" title="Cancelled with the clinic" note={`${place} confirmed it, and it has left the family calendar.`} />;
+      if (a.kind === 'change') {
+        return (
+          <>
+            <Banner tone="ok" title={`Moved to ${a.startsAt ? when(a.startsAt) : 'the new time'}`} note={`${place}${a.result.reference ? ` · Reference ${a.result.reference}` : ''}. The family calendar shows the new time.`} />
+            {a.result.eventId && <View className="flex-row px-5 pt-5"><ActionButton label="See it in the calendar" onPress={() => router.push(`/event/${a.result.eventId}`)} /></View>}
+          </>
+        );
+      }
       if (a.kind !== 'book') return null;
       return (
         <>
@@ -213,9 +253,10 @@ function Current({ task, a, refresh }: { task: TaskDetail; a: TaskAction; refres
         </Banner>
       );
     case 'declined':
-      return <Banner tone="soft" title="You said no. Nothing was sent." note="Usra has stopped working on this." />;
+      return <Banner tone="soft" title="You said no. Nothing was sent." note={a.kind === 'change' || a.kind === 'cancel' ? 'The booking stays as it was.' : 'Usra has stopped working on this.'} />;
     case 'failed':
-      return <Banner tone="wait" title="Not sent" note="What was approved no longer matched, so Usra stopped. Nothing was shared." />;
+      return <Banner tone="wait" title="Not sent" note={a.result.problem === 'booking_moved' ? 'The booking changed after this was prepared, so Usra stopped. Open it in the calendar and ask again.'
+        : a.result.problem === 'already_coming' ? 'This medicine is already on its way, so Usra didn’t order it twice.' : 'What was approved no longer matched, so Usra stopped. Nothing was shared.'} />;
   }
 }
 
@@ -249,20 +290,28 @@ function Exchange({ task }: { task: TaskDetail }) {
 export default function TaskScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const client = useQueryClient();
+  const when = useWhen();
   const task = useQuery({ queryKey: ['task', id], queryFn: () => api<TaskDetail>(`/tasks/${id}`), refetchInterval: 8000 });
+  // AP9: opening it is enough to have seen the news. Something new later makes it news again.
+  const standing = task.data?.updatedAt;
+  useEffect(() => {
+    if (!standing) return;
+    api(`/tasks/${id}/seen`, { body: {} }).then(() => client.invalidateQueries({ queryKey: ['tasks'] })).catch(() => {});
+  }, [id, standing, client]);
   if (task.isPending) return <PushedScreen><Loading /></PushedScreen>;
   if (task.isError) return <ErrorState error={task.error} onRetry={() => task.refetch()} />;
   const t = task.data;
   const a = t.action;
   const choosing = !!t.options;
   const due = t.dueBy ? new Date(`${t.dueBy}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }) : null;
-  const note = choosing
+  const note = choosing && t.kind === 'change' ? `${plain(t.options!.options[0]?.name ?? 'The clinic')} has it now${t.movingFrom ? ` for ${when(t.movingFrom)}` : ''}. That stays booked until you approve a new time and the clinic confirms.`
+    : choosing
     ? `Ranked by what ${t.options!.insurer ?? 'the plan'} lists, times that fit the family’s week, and travel time.${due ? ` Due by ${due}.` : ''}`
     : undefined;
   return (
     <PushedScreen>
       <ForPerson who={t.personId}><Tag tone="soft" icon={channelIcon(t.channel)} text={t.channel} /></ForPerson>
-      <Title note={note}>{choosing ? `Choose a ${t.need?.toLowerCase() ?? 'place'} for ${t.personName}` : t.title}</Title>
+      <Title note={note}>{choosing && t.kind === 'change' ? `Choose a new time for ${t.personName === 'You' ? 'your' : `${t.personName}’s`} ${t.need?.toLowerCase() ?? 'visit'}` : choosing ? `Choose a ${t.need?.toLowerCase() ?? 'place'} for ${t.personName}` : t.title}</Title>
       {choosing ? <Chooser task={t} onChosen={async () => { await task.refetch(); await client.invalidateQueries({ queryKey: ['tasks'] }); }} />
         : a ? <Current task={t} a={a} refresh={task.refetch} /> : null}
       <Exchange task={t} />

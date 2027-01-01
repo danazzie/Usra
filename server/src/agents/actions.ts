@@ -38,20 +38,23 @@ function clashFor(slot: { startsAt: Date; endsAt: Date }, items: CalendarItem[],
   return null;
 }
 
-/** BK2: options compared by what the plan lists, travel time and free times before the due date. */
-export async function findOptions(db: Db, userId: string, task: { person_id: string; need: string; counterparty_kind: string | null; due_by: string | null }, people: { id: string; name: string; relation: string }[]) {
+/**
+ * BK2: options compared by what the plan lists, travel time and free times before the due date.
+ * BK5: to move a booking, only the clinic that has it; the booking itself doesn't count as a clash.
+ */
+export async function findOptions(db: Db, userId: string, task: { person_id: string; need: string; counterparty_kind: string | null; due_by: string | null }, people: { id: string; name: string; relation: string }[], moving?: { counterpartyId: string; eventId: string }) {
   const today = localDate(new Date(), TZ);
   const until = task.due_by && task.due_by > addDays(today, 2) ? task.due_by : addDays(today, 21);
   const kind = task.counterparty_kind ?? kindFor(task.need);
   const insurer = (await db.query(
     `SELECT insurer_name FROM usra.coverages WHERE person_id = $1 AND status = 'active' ORDER BY created_at DESC LIMIT 1`, [task.person_id])).rows[0]?.insurer_name as string | undefined;
   const me = people.find((p) => p.relation === 'self')?.id;
-  const week = (await calendar(db, userId, today, until)).filter((e) => e.personId === task.person_id || e.personId === me);
+  const week = (await calendar(db, userId, today, until)).filter((e) => (e.personId === task.person_id || e.personId === me) && e.eventId !== moving?.eventId);
   const names = new Map(people.map((p) => [p.id, p.name]));
 
   const places = (await db.query(
     `SELECT id, name, area, travel_minutes, networks, network_checked FROM usra.counterparties
-     WHERE kind = $1 AND channel = 'online_booking' ORDER BY travel_minutes`, [kind])).rows;
+     WHERE channel = 'online_booking' AND CASE WHEN $2::text IS NULL THEN kind = $1 ELSE id = $2 END ORDER BY travel_minutes`, [kind, moving?.counterpartyId ?? null])).rows;
   const options: Option[] = [];
   for (const c of places) {
     const free = (await db.query(
@@ -110,6 +113,15 @@ export async function draftBooking(db: Db, task: { id: string; household_id: str
   return row.id as string;
 }
 
+/** AP6: how the clinic's answer differs from what was approved. Shown side by side, before a new yes. */
+export type Change = { what: string; was: string; now: string };
+/** The simulated clinics that answer a request with a different time and a price, so the family is asked again. */
+const answersDifferently: Record<string, { minutesLater: number; price: string }> = {
+  'al-waab-smile': { minutesLater: 15, price: 'QAR 150' },
+  'west-bay-family': { minutesLater: 15, price: 'QAR 200' },
+};
+const plainName = (name: string) => name.replace(' (demo)', '');
+
 const turn = (db: Db, a: { household_id: string; id: string }, direction: 'out' | 'in' | 'note', content: string) =>
   db.query(`INSERT INTO usra.conversation_turns (household_id, action_id, direction, content) VALUES ($1, $2, $3, $4)`, [a.household_id, a.id, direction, content]);
 
@@ -117,7 +129,7 @@ const turn = (db: Db, a: { household_id: string; id: string }, direction: 'out' 
  * Follow-through Coordinator. Runs an action only if an approval covers its exact payload, then
  * plays the other side (simulated). userId is the person who approved: the outcome is filed as theirs.
  */
-export async function execute(db: Db, userId: string, actionId: string): Promise<'done' | 'refused' | 'waiting'> {
+export async function execute(db: Db, userId: string, actionId: string): Promise<'done' | 'refused' | 'waiting' | 'changed'> {
   const a = (await db.query(
     `SELECT a.*, c.name AS counterparty_name FROM usra.actions a JOIN usra.counterparties c ON c.id = a.counterparty_id WHERE a.id = $1`, [actionId])).rows[0];
   if (!a || a.state !== 'approved') return 'refused';
@@ -132,11 +144,20 @@ export async function execute(db: Db, userId: string, actionId: string): Promise
   const set = (state: string, result: object = {}) => db.query(`UPDATE usra.actions SET state = $2, result = result || $3 WHERE id = $1`, [a.id, state, result]);
   const task = (status: string) => db.query(`UPDATE usra.tasks SET status = $2, updated_at = now() WHERE id = $1`, [a.task_id, status]);
 
+  if (a.kind === 'change' || a.kind === 'cancel') return changeBooking(db, a, set, task);
+  if (a.kind === 'order') return placeOrder(db, a, set, task);
+
   if (a.kind === 'book') {
     const when = new Date(p.starts_at);
-    await turn(db, a, 'out', `Booking request to ${a.counterparty_name}: ${p.need} for ${p.for.name}, ${spoken(when)}.${p.insurance ? ` Insurance: ${p.insurance.insurer}.` : ''}`);
+    const other = p.agreed ? undefined : answersDifferently[a.counterparty_id];
+    if (other && p.slot_id && (await db.query(`SELECT 1 FROM usra.counterparty_slots WHERE id = $1 AND taken_at IS NULL`, [p.slot_id])).rowCount) {
+      await askAgain(db, a, new Date(when.getTime() + other.minutesLater * 60_000), other.price);
+      await task('open');
+      return 'changed';
+    }
+    await turn(db, a, 'out', p.agreed ? `Yes, please go ahead: ${p.need} for ${p.for.name}, ${spoken(when)}${p.price ? `, ${p.price}` : ''}.` : `Booking request to ${a.counterparty_name}: ${p.need} for ${p.for.name}, ${spoken(when)}.${p.insurance ? ` Insurance: ${p.insurance.insurer}.` : ''}`);
     const taken = p.slot_id ? (await db.query(
-      `UPDATE usra.counterparty_slots SET taken_at = now() WHERE id = $1 AND taken_at IS NULL RETURNING ends_at`, [p.slot_id])).rows[0] : { ends_at: new Date(when.getTime() + 30 * 60_000) };
+      `UPDATE usra.counterparty_slots SET taken_at = now() WHERE id = $1 AND taken_at IS NULL RETURNING ends_at + make_interval(secs => $2::float8 - extract(epoch FROM starts_at)::float8) AS ends_at`, [p.slot_id, when.getTime() / 1000])).rows[0] : { ends_at: new Date(when.getTime() + 30 * 60_000) };
     if (!taken) {
       await turn(db, a, 'in', 'Sorry, that time has just been taken.');
       await set('needs_family', { problem: 'slot_taken' });
@@ -152,7 +173,7 @@ export async function execute(db: Db, userId: string, actionId: string): Promise
       [a.household_id, a.person_id, p.need, `Booked by Usra. Reference ${reference}. Reminder the evening before.`, a.counterparty_name, when, taken.ends_at, userId])).rows[0];
     const source = (await db.query(`SELECT source_event_id FROM usra.tasks WHERE id = $1`, [a.task_id])).rows[0]?.source_event_id;
     if (source) await db.query(`UPDATE usra.timeline_events SET status = 'done' WHERE id = $1 AND status = 'scheduled'`, [source]);
-    await set('confirmed', { reference, event_id: event.id, starts_at: p.starts_at });
+    await set('confirmed', { reference, event_id: event.id, starts_at: p.starts_at, bring: ['Arrive 10 minutes early', 'Insurance card'] });
     await task('done');
     return 'done';
   }
@@ -183,6 +204,131 @@ export async function execute(db: Db, userId: string, actionId: string): Promise
     return 'waiting';
   }
   return 'refused';
+}
+
+type ActionRow = { id: string; household_id: string } & Record<string, any>;
+type SetState = (state: string, result?: object) => Promise<unknown>;
+
+/** AP6: the clinic's answer is not what was approved, so nothing is booked and a new request waits for a new yes. */
+async function askAgain(db: Db, a: ActionRow, when: Date, price: string) {
+  const p = a.payload, clinic = plainName(a.counterparty_name), was = new Date(p.starts_at);
+  const time = (d: Date) => spoken(d).split(', ')[1];
+  await turn(db, a, 'out', `Booking request to ${a.counterparty_name}: ${p.need} for ${p.for.name}, ${spoken(was)}.${p.insurance ? ` Insurance: ${p.insurance.insurer}.` : ''}`);
+  await turn(db, a, 'in', `We can see ${p.for.name} that day, but at ${time(when)}, not ${time(was)}. The visit costs ${price}, paid at the clinic. Shall we book it?`);
+  await turn(db, a, 'note', 'This is not what was approved. Nothing was booked: Usra asks you again.');
+  const changes: Change[] = [{ what: 'Time', was: spoken(was), now: spoken(when) }, { what: 'Price', was: 'None given', now: `${price}, paid at the clinic` }];
+  const next = (await db.query(
+    `INSERT INTO usra.actions (household_id, person_id, task_id, counterparty_id, channel, kind, payload, discloses, purpose, created_at)
+     VALUES ($1, $2, $3, $4, $5, 'book', $6, $7, $8, clock_timestamp()) RETURNING id`,
+    [a.household_id, a.person_id, a.task_id, a.counterparty_id, a.channel, { ...p, starts_at: when.toISOString(), price, agreed: { after: a.id, changes } }, a.discloses,
+     `${clinic} changed the time and the price. Book ${p.need.toLowerCase()} for ${p.for.name}, ${spoken(when)}, ${price}.`])).rows[0];
+  await db.query(`UPDATE usra.actions SET state = 'failed', result = result || $2 WHERE id = $1`, [a.id, { problem: 'clinic_changed', replaced_by: next.id }]);
+}
+
+// ---------- BK5: change or cancel a booking ----------
+export type Booking = { action_id: string; counterparty_id: string; clinic: string; channel: string; kind: string; slot_id: string | null; reference: string | null; bring: string[]; need: string };
+/** The booking Usra made behind a calendar entry, if it made one. */
+export async function bookingBehind(db: Db, eventId: string): Promise<Booking | null> {
+  return (await db.query<Booking>(
+    `SELECT a.id AS action_id, a.counterparty_id, c.name AS clinic, c.kind, a.channel, a.payload->>'slot_id' AS slot_id, a.result->>'reference' AS reference,
+            coalesce(a.result->'bring', '[]') AS bring, coalesce(a.payload->>'need', t.need, t.title) AS need
+     FROM usra.actions a JOIN usra.counterparties c ON c.id = a.counterparty_id JOIN usra.tasks t ON t.id = a.task_id
+     WHERE a.result->>'event_id' = $1 AND a.state = 'confirmed' AND a.kind IN ('book', 'call', 'change') ORDER BY a.created_at DESC LIMIT 1`, [eventId])).rows[0] ?? null;
+}
+
+type ChangeTask = { id: string; household_id: string; person_id: string; source_event_id: string };
+/** Drafts the message to the clinic. slotId: the new time; without one it is a cancellation. Nothing is sent yet. */
+export async function draftBookingChange(db: Db, task: ChangeTask, booking: Booking, name: string, slotId: string | null) {
+  const event = (await db.query(`SELECT starts_at FROM usra.timeline_events WHERE id = $1 AND status = 'scheduled'`, [task.source_event_id])).rows[0];
+  const slot = slotId ? (await db.query(
+    `SELECT id, starts_at FROM usra.counterparty_slots WHERE id = $1 AND counterparty_id = $2 AND taken_at IS NULL`, [slotId, booking.counterparty_id])).rows[0] : null;
+  if (!event || (slotId && !slot)) return null;
+  const kind = slot ? 'change' : 'cancel';
+  const payload = {
+    action: `${kind}_booking`, to: booking.counterparty_id, event_id: task.source_event_id, reference: booking.reference, need: booking.need, for: { name },
+    from: event.starts_at.toISOString(), old_slot_id: booking.slot_id, bring: booking.bring, ...(slot ? { starts_at: slot.starts_at.toISOString(), slot_id: slot.id } : {}),
+  };
+  const purpose = slot ? `Move ${booking.need.toLowerCase()} for ${name} from ${spoken(event.starts_at)} to ${spoken(slot.starts_at)}.` : `Cancel ${booking.need.toLowerCase()} for ${name}, ${spoken(event.starts_at)}.`;
+  await db.query(`UPDATE usra.actions SET state = 'declined' WHERE task_id = $1 AND state = 'awaiting_approval'`, [task.id]);
+  return (await db.query(
+    `INSERT INTO usra.actions (household_id, person_id, task_id, counterparty_id, channel, kind, payload, discloses, purpose)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
+    [task.household_id, task.person_id, task.id, booking.counterparty_id, booking.channel, kind, payload,
+     [`${name}’s name`, ...(booking.reference ? [`The booking reference, ${booking.reference}`] : []), ...(slot ? ['The new time you chose'] : [])], purpose])).rows[0].id as string;
+}
+
+/** Runs only from execute(), after the approval is checked. The calendar changes only once the clinic has confirmed. */
+async function changeBooking(db: Db, a: ActionRow, set: SetState, task: (status: string) => Promise<unknown>) {
+  const p = a.payload, was = new Date(p.from);
+  // The yes was for the booking as it stood. If that has moved or gone since, it no longer applies.
+  const event = (await db.query(`SELECT starts_at, status FROM usra.timeline_events WHERE id = $1 FOR UPDATE`, [p.event_id])).rows[0];
+  if (!event || event.status !== 'scheduled' || event.starts_at.getTime() !== was.getTime()) {
+    await turn(db, a, 'note', 'Not sent: the booking changed after this was prepared. Open it in the calendar and ask again.');
+    await set('failed', { problem: 'booking_moved' });
+    await task('stopped');
+    return 'refused' as const;
+  }
+  const about = `${p.need} for ${p.for.name}, ${spoken(was)}${p.reference ? `, reference ${p.reference}` : ''}`;
+  if (a.kind === 'cancel') {
+    await turn(db, a, 'out', `Please cancel this booking: ${about}.`);
+    await turn(db, a, 'in', 'Cancelled. There is nothing to pay. We hope to see you another time.');
+    await db.query(`UPDATE usra.timeline_events SET status = 'cancelled' WHERE id = $1`, [p.event_id]);
+    await set('confirmed', { reference: p.reference, event_id: p.event_id });
+  } else {
+    const when = new Date(p.starts_at);
+    await turn(db, a, 'out', `Please move this booking: ${about}. New time: ${spoken(when)}.`);
+    const taken = (await db.query(`UPDATE usra.counterparty_slots SET taken_at = now() WHERE id = $1 AND taken_at IS NULL RETURNING ends_at`, [p.slot_id])).rows[0];
+    if (!taken) {
+      await turn(db, a, 'in', 'Sorry, that time has just been taken. The booking is still at its old time.');
+      await set('needs_family', { problem: 'slot_taken' });
+      await task('open');
+      return 'waiting' as const;
+    }
+    await turn(db, a, 'in', `Moved to ${spoken(when)}. The reference stays the same.`);
+    await db.query(`UPDATE usra.timeline_events SET starts_at = $2::timestamptz, ends_at = $3, next_occurrence_at = CASE WHEN next_occurrence_at IS NULL THEN NULL ELSE $2::timestamptz END WHERE id = $1`, [p.event_id, when, taken.ends_at]);
+    await set('confirmed', { reference: p.reference, event_id: p.event_id, starts_at: p.starts_at, bring: p.bring ?? [] });
+  }
+  if (p.old_slot_id) await db.query(`UPDATE usra.counterparty_slots SET taken_at = NULL WHERE id = $1`, [p.old_slot_id]);
+  await task('done');
+  return 'done' as const;
+}
+
+// ---------- MS4: reorder a medicine ----------
+const PHARMACY = 'wellcare-pharmacy';
+type Supply = { id: string; name: string; quantity: string; unit: string };
+/** The same medicine and pack as last time, as the family recorded it. Usra never changes either. */
+export async function draftOrder(db: Db, task: { id: string; household_id: string; person_id: string }, supply: Supply, person: { name: string; home: string }) {
+  const pack = `${Number(supply.quantity)} ${supply.unit}`;
+  const payload = { action: 'order_refill', to: PHARMACY, supply_id: supply.id, item: supply.name, pack, for: { name: person.name }, deliver_to: person.home };
+  return (await db.query(
+    `INSERT INTO usra.actions (household_id, person_id, task_id, counterparty_id, channel, kind, payload, discloses, purpose)
+     SELECT $1, $2, $3, c.id, c.channel, 'order', $5, $6, 'Order ' || $7::text || ' for ' || $8::text || ' from ' || replace(c.name, ' (demo)', '') || '.'
+     FROM usra.counterparties c WHERE c.id = $4 RETURNING id`,
+    [task.household_id, task.person_id, task.id, PHARMACY, payload,
+     [`${person.name}’s name and date of birth`, `The medicine and pack: ${supply.name}, ${pack}`, 'The delivery address and your phone number'], supply.name, person.name])).rows[0].id as string;
+}
+
+async function placeOrder(db: Db, a: ActionRow, set: SetState, task: (status: string) => Promise<unknown>) {
+  const p = a.payload;
+  const coming = (await db.query(`SELECT 1 FROM usra.deliveries WHERE supply_id = $1 AND delivered_at IS NULL AND window_end > now()`, [p.supply_id])).rowCount;
+  if (coming) {
+    await turn(db, a, 'note', 'Not sent: this medicine is already on its way.');
+    await set('failed', { problem: 'already_coming' });
+    await task('stopped');
+    return 'refused' as const;
+  }
+  const orderRef = `#${randomInt(48300, 99999)}`;
+  let day = addDays(localDate(new Date(), TZ), 2);
+  if (new Date(`${day}T12:00:00Z`).getUTCDay() === 5) day = addDays(day, 1);   // no deliveries on Friday
+  const from = at(day, '14:00'), to = at(day, '16:00');
+  await turn(db, a, 'out', `Repeat order for ${p.for.name}: ${p.item}, ${p.pack}, the same as last time. Please check the prescription before sending it.`);
+  await turn(db, a, 'in', `Thank you. The prescription on file is valid. Order ${orderRef}, delivered ${spoken(from)} to ${spoken(to).split(', ')[1]}. Please pay the courier.`);
+  await db.query(
+    `INSERT INTO usra.deliveries (household_id, person_id, counterparty_id, title, order_ref, address_label, window_start, window_end, supply_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+    [a.household_id, a.person_id, a.counterparty_id, `${p.item}, ${p.pack}`.slice(0, 200), orderRef, p.deliver_to, from, to, p.supply_id]);
+  await set('confirmed', { reference: orderRef, delivery_from: from.toISOString() });
+  await task('done');
+  return 'done' as const;
 }
 
 /** After a call: the family picks one of the offered times. That is a new action, and needs its own OK. */

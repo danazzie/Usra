@@ -61,6 +61,7 @@ try {
   await apply('seed', sql);
   // Added later: also reaches databases that were seeded before it existed.
   await apply('seed_more', withoutPsql(readFileSync(path.join(dir, 'seed', 'demo_more.sql'), 'utf8')));
+  await apply('seed_stories', withoutPsql(readFileSync(path.join(dir, 'seed', 'demo_stories.sql'), 'utf8')));
   if (!(await one(`SELECT 1 AS ok FROM public.schema_migrations WHERE name = 'seed_documents'`))) {
     await client.query('BEGIN');
     try {

@@ -13,6 +13,7 @@ import type { AuthEnv } from '../auth.ts';
 import { asUser, type Db } from '../db.ts';
 import { bad, notFound } from '../errors.ts';
 import type { Person } from '../people.ts';
+import { summarySections, type HealthSummary } from '../summary.ts';
 import { personOr404 } from './person.ts';
 
 export const sharingRoutes = new Hono<AuthEnv>();
@@ -92,10 +93,12 @@ sharingRoutes.put('/:id/access/:userId', async (c) => {
 // ---------- PR7: a link for a doctor ----------
 export const tokenHash = (token: string) => createHash('sha256').update(token).digest();
 const NewShare = z.object({
-  documentIds: z.array(z.uuid()).min(1).max(20),
+  documentIds: z.array(z.uuid()).max(20).default([]),
+  /** PR8: the one-page summary, put together when the doctor opens the link. */
+  summary: z.boolean().default(false),
   recipient: z.string().trim().max(150).optional(),
   days: z.union([z.literal(1), z.literal(7), z.literal(30)]).default(1),
-});
+}).refine((s) => s.summary || s.documentIds.length > 0);
 
 sharingRoutes.get('/:id/shares', async (c) => {
   const userId = c.get('userId');
@@ -106,7 +109,7 @@ sharingRoutes.get('/:id/shares', async (c) => {
        FROM usra.inbox_items WHERE person_id = $1 AND status = 'filed' AND file_deleted_at IS NULL
        ORDER BY coalesce(document_date, created_at::date) DESC`, [person.id])).rows;
     const shares = (await db.query(
-      `SELECT s.id, s.recipient_label AS recipient, s.created_at AS "createdAt", s.expires_at AS "expiresAt",
+      `SELECT s.id, s.recipient_label AS recipient, s.created_at AS "createdAt", s.expires_at AS "expiresAt", s.include_summary AS summary,
               (SELECT array_agg(coalesce(i.title, i.original_filename, 'Document') ORDER BY i.document_date DESC NULLS LAST)
                FROM usra.document_share_items x JOIN usra.inbox_items i ON i.id = x.inbox_item_id WHERE x.share_id = s.id) AS documents,
               (SELECT max(a.occurred_at) FROM usra.audit_events a WHERE a.action = 'share.opened' AND a.person_id = s.person_id AND a.object_id = s.id::text) AS "lastOpened"
@@ -119,7 +122,7 @@ sharingRoutes.get('/:id/shares', async (c) => {
 sharingRoutes.post('/:id/shares', async (c) => {
   const userId = c.get('userId');
   const parsed = NewShare.safeParse(await c.req.json().catch(() => null));
-  if (!parsed.success) throw bad('Pick at least one document, and how long the link should work.');
+  if (!parsed.success) throw bad('Pick the summary or at least one document, and how long the link should work.');
   const ids = [...new Set(parsed.data.documentIds)];
   const token = randomBytes(32).toString('base64url');
   const share = await asUser(userId, async (db) => {
@@ -128,13 +131,13 @@ sharingRoutes.post('/:id/shares', async (c) => {
       `SELECT id FROM usra.inbox_items WHERE id = ANY($1) AND person_id = $2 AND status = 'filed' AND file_deleted_at IS NULL`, [ids, person.id]);
     if (ok.rowCount !== ids.length) throw bad('One of those documents can’t be shared. Choose again.');
     const row = (await db.query(
-      `INSERT INTO usra.document_shares (household_id, person_id, recipient_label, token_sha256, created_by_user_id, expires_at)
-       VALUES ($1, $2, $3, $4, $5, now() + make_interval(days => $6)) RETURNING id, expires_at`,
-      [person.householdId, person.id, parsed.data.recipient || null, tokenHash(token), userId, parsed.data.days])).rows[0];
+      `INSERT INTO usra.document_shares (household_id, person_id, recipient_label, token_sha256, created_by_user_id, expires_at, include_summary)
+       VALUES ($1, $2, $3, $4, $5, now() + make_interval(days => $6), $7) RETURNING id, expires_at`,
+      [person.householdId, person.id, parsed.data.recipient || null, tokenHash(token), userId, parsed.data.days, parsed.data.summary])).rows[0];
     for (const id of ids) {
       await db.query(`INSERT INTO usra.document_share_items (household_id, share_id, inbox_item_id) VALUES ($1, $2, $3)`, [person.householdId, row.id, id]);
     }
-    await logged(db, { householdId: person.householdId, userId, personId: person.id, action: 'share.created', type: 'document_share', id: row.id, details: { documents: ids.length } });
+    await logged(db, { householdId: person.householdId, userId, personId: person.id, action: 'share.created', type: 'document_share', id: row.id, details: { documents: ids.length, summary: parsed.data.summary } });
     return row;
   });
   return c.json({ id: share.id, path: `/s/${token}`, expiresAt: share.expires_at }, 201);
@@ -154,14 +157,28 @@ sharingRoutes.delete('/:id/shares/:shareId', async (c) => {
   return c.json({ ok: true });
 });
 
+/** PR8: what the doctor would see now, for the family to read before they share it. */
+sharingRoutes.get('/:id/summary', async (c) => {
+  const userId = c.get('userId');
+  return c.json(await asUser(userId, async (db) => {
+    const person = await mine(db, userId, c.req.param('id'));
+    const born = (await db.query(`SELECT date_of_birth FROM usra.person_basics() WHERE person_id = $1`, [person.id])).rows[0]?.date_of_birth ?? null;
+    const summary = (await db.query(`SELECT usra.health_summary($1) AS s`, [person.id])).rows[0].s as HealthSummary;
+    return { person: { id: person.id, name: person.name, born }, sections: summarySections(summary) };
+  }));
+});
+
 // ---------- PR10: what happened ----------
 /** In plain words. `privacy` = someone looked, or something was shared: shown first in the app. */
 const said: Record<string, { text: string; privacy?: true }> = {
   'passport.viewed': { text: 'Opened the record', privacy: true },
   'coverage.number_shown': { text: 'Looked at the full insurance number', privacy: true },
-  'share.created': { text: 'Made a link to documents', privacy: true },
+  'share.created': { text: 'Made a link for a doctor', privacy: true },
   'share.opened': { text: 'Someone opened the shared link', privacy: true },
   'share.cancelled': { text: 'Cancelled a shared link', privacy: true },
+  'pass.created': { text: 'Made a pass for a helper', privacy: true },
+  'pass.opened': { text: 'Someone opened a helper’s pass', privacy: true },
+  'pass.cancelled': { text: 'Cancelled a helper’s pass', privacy: true },
   'access.changed': { text: 'Changed what is shared', privacy: true },
   'access.stopped': { text: 'Stopped sharing', privacy: true },
   'action.approved': { text: 'Approved a request', privacy: true },
@@ -199,10 +216,11 @@ sharingRoutes.get('/:id/activity', async (c) => {
     const person = await mine(db, userId, c.req.param('id'));
     const rows = (await db.query(
       `SELECT e.id, e.occurred_at, e.actor_kind, e.actor_user_id, e.action, e.object_id, u.display_name AS actor,
-              coalesce(s.recipient_label, cp.name, g.display_name, i.title, t.title) AS about, e.details->'discloses' AS discloses
+              coalesce(s.recipient_label, h.helper_label, cp.name, g.display_name, i.title, t.title) AS about, e.details->'discloses' AS discloses
        FROM usra.audit_events e
        LEFT JOIN usra.users u ON u.id = e.actor_user_id
        LEFT JOIN usra.document_shares s ON e.object_type = 'document_share' AND s.id::text = e.object_id
+       LEFT JOIN usra.helper_passes h ON e.object_type = 'helper_pass' AND h.id::text = e.object_id
        LEFT JOIN usra.actions a ON e.action LIKE 'action.%' AND a.id::text = e.object_id
        LEFT JOIN usra.counterparties cp ON cp.id = a.counterparty_id
        LEFT JOIN usra.users g ON e.action LIKE 'access.%' AND g.id::text = e.object_id

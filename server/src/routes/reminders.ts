@@ -10,6 +10,7 @@ import type { AuthEnv } from '../auth.ts';
 import { addDays } from '../dates.ts';
 import { asUser, type Db } from '../db.ts';
 import { bad, notFound } from '../errors.ts';
+import { orderStates } from '../orders.ts';
 import { can, listPeople } from '../people.ts';
 import { localDate, localTime } from './week.ts';
 
@@ -32,6 +33,8 @@ export type Reminder = {
   kind: Kind; sourceId: string; personId: string; title: string; dueOn: string; time: string | null;
   /** When "closer to the time" would be; null when it is already that close. */
   laterOn: string | null;
+  /** MS4: Usra can prepare an order for it. */
+  canOrder?: boolean;
 };
 type Found = Reminder & { householdId: string; rowId: string | null };
 
@@ -77,7 +80,14 @@ async function dueNow(db: Db, userId: string, today: string): Promise<Found[]> {
 
 reminderRoutes.get('/', async (c) => {
   const userId = c.get('userId');
-  const found = await asUser(userId, (db) => dueNow(db, userId, localDate(new Date(), TZ)));
+  const found = await asUser(userId, async (db) => {
+    const items = await dueNow(db, userId, localDate(new Date(), TZ));
+    const ids = items.filter((i) => i.kind === 'refill' || i.kind === 'expiry').map((i) => i.sourceId);
+    const medicines = new Set((await db.query(`SELECT id FROM usra.supplies WHERE id = ANY($1) AND kind = 'medicine'`, [ids])).rows.map((r) => r.id));
+    const orders = await orderStates(db, ids);
+    const people = await listPeople(db, userId);
+    return items.map((i) => ({ ...i, canOrder: medicines.has(i.sourceId) && !orders.get(i.sourceId)?.comingAt && can(people.find((p) => p.id === i.personId), 'request_actions') }));
+  });
   return c.json({ items: found.map(({ householdId: _h, rowId: _r, ...item }): Reminder => item) });
 });
 

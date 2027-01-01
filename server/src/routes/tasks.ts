@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 
-import { deliveryStatus, draftBooking, draftFromOffer, execute, findOptions, personForDraft, runDue, spoken, TZ } from '../agents/actions.ts';
+import { bookingBehind, deliveryStatus, draftBooking, draftBookingChange, draftFromOffer, execute, findOptions, personForDraft, runDue, spoken, TZ } from '../agents/actions.ts';
 import { resumeBooking, startBooking, waitingFor } from '../agents/booking-graph.ts';
 import type { AuthEnv } from '../auth.ts';
 import { asAgent, asUser, type Db } from '../db.ts';
@@ -15,19 +15,27 @@ const uuid = z.uuid();
 const channelWords: Record<string, string> = { online_booking: 'Online booking', whatsapp: 'WhatsApp', phone: 'Phone call' };
 
 type Row = Record<string, any>;
+const choosable = (t: Row) => t.kind === 'booking' || t.kind === 'change';
+const problems: Record<string, string> = {
+  booking_moved: 'Not sent: the booking changed first. Ask again from the calendar.', already_coming: 'Not ordered: it is already on its way.',
+};
 
 /** What the list shows for a task: where it stands, and whether it waits for the person. */
-function summary(t: Row, full: Row | undefined, people: Person[]) {
+export function summary(t: Row, full: Row | undefined, people: Person[]) {
   // Lists show the plain name; the task page says the directory is a demo.
   const a: Row | undefined = full && { ...full, counterparty_name: String(full.counterparty_name).replace(' (demo)', '') };
   const who = people.find((p) => p.id === t.person_id);
   const snoozed = a?.snoozed_until && new Date(a.snoozed_until) > new Date();
   const group = t.status === 'done' ? 'done'
     : t.status === 'stopped' || a?.state === 'stopped' ? 'stopped'
-    : (a?.state === 'awaiting_approval' || a?.state === 'needs_family' || (!a && t.kind === 'booking')) && !snoozed ? 'needs_you'
+    : (a?.state === 'awaiting_approval' || a?.state === 'needs_family' || (!a && choosable(t))) && !snoozed ? 'needs_you'
     : snoozed ? 'later' : 'in_progress';
   const note = !a ? (t.due_by ? `Choose a time · due by ${spoken(new Date(`${t.due_by}T12:00:00+03:00`)).split(',')[0]}` : 'Choose a time')
     : a.state === 'awaiting_approval' ? a.purpose
+    : a.state === 'failed' ? (problems[a.result?.problem] ?? 'Not sent. Nothing was shared.')
+    : a.state === 'confirmed' && a.kind === 'cancel' ? `Cancelled with ${a.counterparty_name}`
+    : a.state === 'confirmed' && a.kind === 'order' && a.result?.delivery_from ? `Ordered · comes ${spoken(new Date(a.result.delivery_from))}`
+    : a.state === 'confirmed' && a.kind === 'change' ? `Moved to ${spoken(new Date(a.result.starts_at))} · ${a.counterparty_name}`
     : a.state === 'needs_family' ? (a.result?.offers ? 'The clinic offered times. Choose one.' : 'That time was taken. Choose another.')
     : a.state === 'approved' && a.kind === 'call' ? `Usra calls ${a.counterparty_name} ${a.scheduled_for ? spoken(a.scheduled_for) : 'soon'}`
     : a.state === 'stopped' ? 'You stopped this. Nothing more is sent.'
@@ -37,16 +45,16 @@ function summary(t: Row, full: Row | undefined, people: Person[]) {
     : a.counterparty_name;
   return {
     id: t.id, kind: t.kind, title: t.title, personId: t.person_id, personName: who?.name ?? '', group, note,
-    channel: a ? channelWords[a.channel] : 'Online booking', counterparty: a?.counterparty_name ?? null,
+    channel: a?.kind === 'order' ? 'Online order' : a ? channelWords[a.channel] : 'Online booking', counterparty: a?.counterparty_name ?? null,
     question: a?.state === 'awaiting_approval' ? a.purpose : null, updatedAt: t.updated_at,
   };
 }
 
-async function latestActions(db: Db, taskIds: string[]) {
+export async function latestActions(db: Db, taskIds: string[]) {
   const rows = (await db.query(
     `SELECT DISTINCT ON (a.task_id) a.*, c.name AS counterparty_name FROM usra.actions a
      JOIN usra.counterparties c ON c.id = a.counterparty_id
-     WHERE a.task_id = ANY($1) ORDER BY a.task_id, (a.state = 'declined'), a.created_at DESC`, [taskIds])).rows;
+     WHERE a.task_id = ANY($1) ORDER BY a.task_id, (a.state = 'declined' OR a.result ? 'replaced_by'), a.created_at DESC`, [taskIds])).rows;
   return new Map(rows.map((r) => [r.task_id, r]));
 }
 
@@ -61,7 +69,18 @@ taskRoutes.get('/', async (c) => {
     const deliveries = (await db.query(
       `SELECT d.*, c.name AS counterparty_name FROM usra.deliveries d JOIN usra.counterparties c ON c.id = d.counterparty_id
        WHERE d.window_end > now() - interval '2 days' ORDER BY d.window_start`)).rows;
+    // AP9: finished or stuck in the last week, and not seen yet by this person.
+    const seen = new Map((await db.query(`SELECT task_id, seen_at FROM usra.task_news_seen WHERE task_id = ANY($1)`, [tasks.map((t) => t.id)])).rows.map((x) => [x.task_id, x.seen_at as Date]));
+    const news = tasks.flatMap((t) => {
+      const a = actions.get(t.id), at = seen.get(t.id);
+      if ((at && at >= t.updated_at) || t.updated_at < new Date(Date.now() - 7 * 86400_000)) return [];
+      const kind = t.status === 'done' ? 'finished' as const : a && ['needs_family', 'failed'].includes(a.state) ? 'stuck' as const : null;
+      if (!kind) return [];
+      const { id, title, personId, personName, note, group } = summary(t, a, people);
+      return [{ taskId: id, kind, title, personId, personName, note, group }];
+    });
     return {
+      news,
       tasks: tasks.map((t) => summary(t, actions.get(t.id), people)),
       deliveries: deliveries.map((d) => deliveryOut(d, people)),
     };
@@ -79,24 +98,43 @@ function deliveryOut(d: Row, people: Person[]) {
   };
 }
 
+/** AP9: this person has seen where the task stands. It comes back if something new happens. */
+taskRoutes.post('/:id/seen', async (c) => {
+  const userId = c.get('userId');
+  const id = c.req.param('id');
+  if (!uuid.safeParse(id).success) throw notFound();
+  await asUser(userId, async (db) => {
+    const r = await db.query(
+      `INSERT INTO usra.task_news_seen (household_id, task_id, user_id) SELECT household_id, id, $2 FROM usra.tasks WHERE id = $1
+       ON CONFLICT (user_id, task_id) DO UPDATE SET seen_at = now()`, [id, userId]);
+    if (!r.rowCount) throw notFound();
+  });
+  return c.json({ ok: true });
+});
+
 /** BK1–BK2: start booking something for a person, usually from a recommendation in a document. */
 taskRoutes.post('/booking', async (c) => {
   const userId = c.get('userId');
   const parsed = z.object({ personId: uuid, need: z.string().trim().min(2).max(120).optional(), eventId: uuid.optional() })
     .safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) throw bad('Say who it is for and what to book.');
-  const { personId, eventId } = parsed.data;
+  return c.json({ id: await requestBooking(userId, parsed.data) }, 201);
+});
+
+/** Starts a booking, or finds the one already under way. Nothing is booked until the family chooses a time and approves it. */
+export async function requestBooking(userId: string, wanted: { personId: string; need?: string; eventId?: string }): Promise<string> {
+  const { personId, eventId } = wanted;
   const id = await asUser(userId, async (db) => {
     const person = (await listPeople(db, userId)).find((p) => p.id === personId);
     if (!person || !can(person, 'request_actions')) throw bad(`You can’t ask Usra to book for ${person?.name ?? 'them'}.`);
-    let need = parsed.data.need;
+    let need = wanted.need;
     let dueBy: string | null = null;
     if (eventId) {
       const e = (await db.query(`SELECT title, starts_at FROM usra.timeline_events WHERE id = $1 AND person_id = $2`, [eventId, personId])).rows[0];
       if (!e) throw notFound();
       need ??= e.title.replace(/\s*\(recommended\)$/i, '');
       dueBy = localDate(e.starts_at, TZ);
-      const open = (await db.query(`SELECT id FROM usra.tasks WHERE source_event_id = $1 AND status IN ('open', 'waiting')`, [eventId])).rows[0];
+      const open = (await db.query(`SELECT id FROM usra.tasks WHERE source_event_id = $1 AND kind = 'booking' AND status IN ('open', 'waiting')`, [eventId])).rows[0];
       if (open) return open.id as string;
     }
     if (!need) throw bad('Say what to book.');
@@ -115,8 +153,8 @@ taskRoutes.post('/booking', async (c) => {
   });
   // The booking agent (LangGraph) takes it from here: it finds options and waits for the family's choice.
   if (!(await waitingFor(id))) await startBooking(id, userId);
-  return c.json({ id }, 201);
-});
+  return id;
+}
 
 /** One task: options to choose from, the step waiting for an OK, and the whole exchange (AP4). */
 taskRoutes.get('/:id', async (c) => {
@@ -132,7 +170,7 @@ taskRoutes.get('/:id', async (c) => {
     const actions = (await db.query(
       `SELECT a.*, c.name AS counterparty_name FROM usra.actions a JOIN usra.counterparties c ON c.id = a.counterparty_id
        WHERE a.task_id = $1 ORDER BY a.created_at`, [id])).rows;
-    const current = [...actions].reverse().find((a) => a.state !== 'declined') ?? actions.at(-1);
+    const current = [...actions].reverse().find((a) => a.state !== 'declined' && !a.result.replaced_by) ?? actions.at(-1);
     const turns = (await db.query(
       `SELECT t.action_id, t.direction, t.content, t.created_at, a.channel, c.name AS counterparty_name
        FROM usra.conversation_turns t JOIN usra.actions a ON a.id = t.action_id JOIN usra.counterparties c ON c.id = a.counterparty_id
@@ -140,22 +178,32 @@ taskRoutes.get('/:id', async (c) => {
     const approvals = (await db.query(
       `SELECT p.action_id, p.decision, p.created_at, u.display_name FROM usra.approvals p JOIN usra.users u ON u.id = p.approved_by_user_id
        WHERE p.action_id = ANY($1) ORDER BY p.created_at`, [actions.map((a) => a.id)])).rows;
-    const choosing = t.kind === 'booking' && t.status === 'open' && (!current || current.state === 'needs_family');
-    const options = choosing ? await findOptions(db, userId, t, people) : null;
+    const choosing = choosable(t) && t.status === 'open' && (!current || current.state === 'needs_family');
+    // BK5: a booking moves within the clinic that has it.
+    const booking = ['change', 'cancel'].includes(t.kind) && t.source_event_id ? await bookingBehind(db, t.source_event_id) : null;
+    const moving = booking ? (await db.query(`SELECT starts_at FROM usra.timeline_events WHERE id = $1`, [t.source_event_id])).rows[0]?.starts_at ?? null : null;
+    const options = choosing ? await findOptions(db, userId, t, people, booking && t.kind === 'change' ? { counterpartyId: booking.counterparty_id, eventId: t.source_event_id } : undefined) : null;
     return {
       ...summary(t, current, people),
       need: t.need, dueBy: t.due_by, sourceEventId: t.source_event_id,
       canRequest: can(person, 'request_actions'), canApprove: can(person, 'approve_actions'),
-      options,
+      options, movingFrom: moving,
       action: current && {
-        id: current.id, kind: current.kind, state: current.state, channel: channelWords[current.channel], counterparty: current.counterparty_name,
+        id: current.id, kind: current.kind, state: current.state, channel: current.kind === 'order' ? 'Online order' : channelWords[current.channel], counterparty: current.counterparty_name,
         purpose: current.purpose, discloses: current.discloses as string[],
         // AP1: the app sends this back with the OK, so the yes covers exactly what was shown.
         payloadSha256: Buffer.from(current.payload_sha256).toString('hex'),
         startsAt: current.payload.starts_at ?? null, scheduledFor: current.scheduled_for,
         snoozed: !!current.snoozed_until && new Date(current.snoozed_until) > new Date(),
-        result: { reference: current.result.reference ?? null, eventId: current.result.event_id ?? null, offers: current.result.offers ?? null, problem: current.result.problem ?? null },
-        notSentToClinic: current.kind === 'book' ? 'No payment. The clinic confirms any co-pay at check-in.' : current.kind === 'send_card' ? 'Nothing else from your record. No payment: Usra asks before ordering.' : 'Nothing is booked until you say yes.',
+        result: { reference: current.result.reference ?? null, eventId: current.result.event_id ?? null, offers: current.result.offers ?? null, problem: current.result.problem ?? null,
+          deliveryFrom: current.result.delivery_from ?? null },
+        // AP6: what the clinic changed since the last yes, side by side.
+        changes: current.payload.agreed?.changes ?? null, from: current.payload.from ?? null, item: current.payload.item ?? null, pack: current.payload.pack ?? null,
+        notSentToClinic: current.kind === 'book' && current.payload.price ? `No payment by Usra. You pay ${current.payload.price} at the clinic.`
+          : current.kind === 'book' ? 'No payment. The clinic confirms any co-pay at check-in.'
+          : current.kind === 'change' ? 'The old time stays booked unless the clinic confirms the new one.'
+          : current.kind === 'cancel' ? 'No payment. The calendar entry goes only once the clinic confirms.'
+          : current.kind === 'order' ? 'No payment by Usra. You pay the courier. The dose and the pack stay as they are.' : current.kind === 'send_card' ? 'Nothing else from your record. No payment: Usra asks before ordering.' : 'Nothing is booked until you say yes.',
       },
       exchange: turns.map((x) => ({ direction: x.direction, text: x.content, at: x.created_at, channel: channelWords[x.channel], with: x.counterparty_name })),
       decisions: approvals.map((p) => ({ decision: p.decision, by: p.display_name, at: p.created_at })),
@@ -170,12 +218,20 @@ taskRoutes.post('/:id/choose', async (c) => {
   const parsed = z.object({ slotId: uuid }).safeParse(await c.req.json().catch(() => null));
   if (!uuid.safeParse(id).success || !parsed.success) throw bad('Choose a time first.');
   const { t, person } = await asUser(userId, async (db) => {
-    const t = (await db.query(`SELECT * FROM usra.tasks WHERE id = $1 AND kind = 'booking' AND status = 'open'`, [id])).rows[0];
+    const t = (await db.query(`SELECT * FROM usra.tasks WHERE id = $1 AND kind IN ('booking', 'change') AND status = 'open'`, [id])).rows[0];
     if (!t) throw notFound();
     const who = (await listPeople(db, userId)).find((p) => p.id === t.person_id);
     if (!can(who, 'request_actions')) throw notFound();
     return { t, person: await personForDraft(db, t.person_id) };
   });
+  if (t.kind === 'change') {
+    const moved = await asAgent(userId, async (db) => {
+      const booking = await bookingBehind(db, t.source_event_id);
+      return booking && draftBookingChange(db, t, booking, person.display_name, parsed.data.slotId);
+    });
+    if (!moved) throw bad('That time has just been taken. Choose another.');
+    return c.json({ actionId: moved });
+  }
   // The agent is waiting for a choice (or for an OK, and the family picked another time instead).
   const pause = await waitingFor(id);
   if (pause) {

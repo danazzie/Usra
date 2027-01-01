@@ -31,7 +31,7 @@ export async function refreshDemo(db: ClientBase, { onceADay }: { onceADay: bool
   await db.query(`SET LOCAL TimeZone = '${TZ}'; SET LOCAL lock_timeout = '15s'; SET LOCAL statement_timeout = '60s'`);
   await db.query(`SELECT pg_advisory_xact_lock(hashtextextended('usra.demo_refresh', 0))`);
   const done = new Map((await db.query<{ name: string; today: boolean }>(
-    `SELECT name, applied_at::date = current_date AS today FROM public.schema_migrations WHERE name IN ('seed', 'seed_more', 'seed_documents', 'demo_refresh')`)).rows.map((r) => [r.name, r.today]));
+    `SELECT name, applied_at::date = current_date AS today FROM public.schema_migrations WHERE name IN ('seed', 'seed_more', 'seed_stories', 'seed_documents', 'demo_refresh')`)).rows.map((r) => [r.name, r.today]));
   // Only ever refreshes a demo family that is there: it never adds one to some other database.
   if (!done.has('seed')) throw new Error('This database has no demo family.');
   if (onceADay && done.get('demo_refresh')) return { refreshed: false };
@@ -42,6 +42,7 @@ export async function refreshDemo(db: ClientBase, { onceADay }: { onceADay: bool
   await db.query(forRefresh('demo_actions', true));
   await db.query(forRefresh('demo_guidance', true));
   if (done.has('seed_more')) await db.query(forRefresh('demo_more'));
+  if (done.has('seed_stories')) await db.query(forRefresh('demo_stories'));
   if (done.has('seed_documents')) await addDemoDocuments(db);
   await db.query(`INSERT INTO public.schema_migrations (name) VALUES ('demo_refresh') ON CONFLICT (name) DO UPDATE SET applied_at = now()`);
   return { refreshed: true };

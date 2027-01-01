@@ -10,6 +10,7 @@ import { Icon } from '@/components/icons';
 import { Reminders } from '@/components/reminders';
 import { ActionButton } from '@/components/screen';
 import { Loading } from '@/components/states';
+import { TaskNews } from '@/components/task-news';
 import { useDecisions, useTasks } from '@/data/decisions';
 import { useInbox, waiting as waitingDocs } from '@/state/inbox';
 import { clock, useCalendar, usePeople, useToday, useWeekView } from '@/state/people';
@@ -88,6 +89,8 @@ export default function TodayScreen() {
             <Icon name="chevron" color={colors.ink3} size={16} />
           </PressableFeedback>
         )}
+
+        <TaskNews />
 
         <Reminders />
 

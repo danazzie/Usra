@@ -9,6 +9,7 @@ import { ActivityIndicator, Text, View } from 'react-native';
 import { api, API_URL } from '@/api/client';
 import type { Finding, InboxDetail } from '@/api/types';
 import { Avatar } from '@/components/avatar';
+import { FollowUps } from '@/components/follow-ups';
 import { Icon } from '@/components/icons';
 import { DateField, TimeField } from '@/components/date-field';
 import { ActionButton, PushedScreen, Title } from '@/components/screen';
@@ -226,17 +227,9 @@ function Filed({ doc }: { doc: InboxDetail }) {
   const router = useRouter();
   const today = useToday();
   const kept = doc.findings.filter((f) => f.status === 'approved');
-  const recommended = kept.filter((f) => f.flags.includes('recommended'));
   return (
     <View className="gap-3 px-5 pt-6">
-      {recommended.map((f) => (
-        <View key={f.id} className="bg-wait p-4" style={{ borderRadius: 18 }}>
-          <Text className="text-start font-semibold text-sm text-wait-ink">{doc.channel === 'voice' ? 'Your note mentions' : 'The document recommends'}</Text>
-          <Text className="text-start font-bold text-[17px] leading-[23px] text-ink">{f.label}</Text>
-          {whenText(f, today, doc.documentDate) && <Text className="text-start font-normal text-[15px] text-ink">{whenText(f, today, doc.documentDate)}</Text>}
-          <Text className="mt-1 text-start font-normal text-sm leading-5 text-ink-2">It’s in the calendar as a reminder. It isn’t booked yet.</Text>
-        </View>
-      ))}
+      <FollowUps documentId={doc.id} voice={doc.channel === 'voice'} />
       <Text accessibilityRole="header" {...section} className="pt-2 text-start font-bold text-[17px] text-ink">Saved from this {doc.channel === 'voice' ? 'note' : 'document'}</Text>
       {kept.length === 0 && <Text className="text-start font-normal text-[15px] text-ink-2">Only the {doc.channel === 'voice' ? 'note' : 'document'} itself was kept.</Text>}
       {kept.map((f, i) => {
