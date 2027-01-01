@@ -2,6 +2,8 @@
 
 **Personal and family AI health concierge.** Usra files a family's health paperwork, keeps one timeline of everyone's care, and, after the family approves, contacts clinics, pharmacies, opticians and insurers on their behalf. It handles non-clinical coordination only: no diagnosis, triage, dosing or interpretation of results.
 
+**Try it: [usra-pi.vercel.app](https://usra-pi.vercel.app).** Sign in as `sara@usra-demo.test`; the code shows on the screen. The family, clinics and insurer are fictional, and the demo starts over every night, so please don't enter real health details. The live demo answers with canned text instead of calling Claude; to see real answers, run it on a Mac with your own API key (below). There is also a [clickable prototype](https://usra-pi.vercel.app/prototype).
+
 ## What is here
 
 | Path | What it is |
@@ -72,6 +74,10 @@ On Vercel:
 
 ## Status
 
-Pre-pilot. The architecture builds on the Ihtama MVP ([danazzie/ElderlyCareApp](https://github.com/danazzie/ElderlyCareApp), branch `master`), which served families caring for an elderly parent. Usra widens the audience to self-managers, parents and adult caregivers, and adds approved actions with outside parties in phases.
+Pre-pilot. Usra is for self-managers, parents and adult caregivers. Approved actions with outside parties are added in phases.
 
 Phase 1 is a mobile app (Expo, iOS and Android) hosted in Qatar.
+
+## Licence
+
+© 2026–2027 The Usra team. All rights reserved. The code is public so it can be read and assessed; please ask before reusing it. Third-party packages keep their own licences.
