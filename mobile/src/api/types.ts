@@ -46,15 +46,18 @@ export type PersonRecord = {
   medicines: { id: string; name: string; details: string | null; source: string }[];
   upcoming: CalendarItem[];
   supplies: { id: string; kind: string; name: string; directions: string | null; runsOutOn: string | null; expiresOn: string | null; paused: boolean }[];
-  documents: { id: string; title: string; contentType: string; channel: string; date: string; status: string }[] | null;
+  documents: { id: string; title: string; contentType: string; channel: string; date: string; status: string; group: RecordGroup | null; groupLabel: string | null }[] | null;
   coverage: { id: string; insurer: string; plan: string | null; numberEnd: string; validUntil: string | null } | null;
   access: { title: string; points: string[] };
-  counts: Record<'all' | 'results' | 'vaccinations' | 'visits' | 'medicines', number>;
+  counts: Record<RecordView, number>;
   canEdit: boolean;
 };
 
 export type InboxState = 'reading' | 'problem' | 'owner' | 'review' | 'filed';
 export type InboxSummary = {
+  /** What it mostly is, once read. */
+  group: RecordGroup | null;
+  groupLabel: string | null;
   id: string;
   personId: string | null;
   title: string;
@@ -91,10 +94,12 @@ export type InboxDetail = InboxSummary & {
   canMove: boolean;
 };
 
-export type RecordView = 'all' | 'results' | 'vaccinations' | 'visits' | 'medicines';
+export type RecordGroup = 'vaccinations' | 'visits' | 'results' | 'medicines' | 'other';
+export type RecordView = 'all' | RecordGroup;
 export type RecordSince = '3m' | '1y' | 'all';
 export type Facet = { code: string; name: string; count: number };
 export type RecordItem = {
+  group: RecordGroup;
   id: string; kind: string; kindName: string; label: string; date: string | null; upcoming: boolean;
   place: string | null; details: string | null;
   field: { code: string; name: string } | null; resultType: { code: string; name: string } | null;

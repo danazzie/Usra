@@ -2,11 +2,13 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { PressableFeedback } from 'heroui-native';
 import { useState } from 'react';
-import { ActivityIndicator, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Text, View } from 'react-native';
 
 import { api } from '@/api/client';
 import type { Facet, RecordItem, RecordSince, RecordsPage, RecordView } from '@/api/types';
+import { Chip, ChipRow } from '@/components/filter-chip';
 import { Icon } from '@/components/icons';
+import { KindBadge, recordGroups, recordKinds } from '@/components/record-kind';
 import { ActionButton, PushedScreen, Title } from '@/components/screen';
 import { ErrorState, InlineError, Loading } from '@/components/states';
 import { Tag } from '@/components/status';
@@ -15,36 +17,12 @@ import { useToday } from '@/state/people';
 import { colors } from '@/theme/colors';
 
 const viewNames: Record<RecordView, string> = {
-  all: 'Everything', results: 'Results', vaccinations: 'Vaccination card', visits: 'Visits', medicines: 'Medicines',
+  all: 'Everything', vaccinations: 'Vaccination card', visits: 'Appointments and visits', results: 'Results', medicines: 'Medicines', other: 'Other records',
 };
 const sinceNames: Record<RecordSince, string> = { all: 'All time', '1y': 'Last year', '3m': 'Last 3 months' };
 
 const longDate = (day: string) =>
   new Date(`${day}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
-
-function Chip({ label, selected, onPress, count }: { label: string; selected: boolean; onPress: () => void; count?: number }) {
-  return (
-    <PressableFeedback
-      onPress={onPress}
-      accessibilityRole="radio"
-      accessibilityState={{ checked: selected }}
-      accessibilityLabel={count === undefined ? label : `${label}, ${count}`}
-      className={`min-h-10 flex-row items-center justify-center gap-1.5 rounded-full px-4 ${selected ? 'bg-ink' : 'bg-soft'}`}
-    >
-      <Text className={`font-semibold text-[14.5px] ${selected ? 'text-white' : 'text-ink'}`}>{label}</Text>
-      {count !== undefined && <Text className={`font-normal text-[13px] ${selected ? 'text-white opacity-80' : 'text-ink-3'}`}>{count}</Text>}
-    </PressableFeedback>
-  );
-}
-
-function ChipRow({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} accessibilityRole="radiogroup" accessibilityLabel={label}
-      contentContainerStyle={{ gap: 8, paddingHorizontal: 20 }}>
-      {children}
-    </ScrollView>
-  );
-}
 
 /** One entry. Opens its document; anything typed in by hand can be taken out. */
 function Entry({ item, personId, last }: { item: RecordItem; personId: string; last: boolean }) {
@@ -66,15 +44,16 @@ function Entry({ item, personId, last }: { item: RecordItem; personId: string; l
         accessibilityHint={open ? 'Hides the details' : 'Shows the details'}
         className="min-h-11 flex-row items-center gap-3"
       >
+        <KindBadge group={item.group} />
         <View className="flex-1">
-          <Text className="text-start font-semibold text-[12.5px] text-ink-3">
+          <Text className="text-start font-semibold text-[12.5px]" style={{ color: recordKinds[item.group].ink }}>
             {[item.resultType?.name ?? item.kindName, item.field?.name].filter(Boolean).join(' · ')}
           </Text>
           <Text className="text-start font-bold text-base leading-[21px] text-ink">{item.label}</Text>
           {sub !== '' && <Text className="mt-0.5 text-start font-normal text-sm leading-5 text-ink-2">{sub}</Text>}
           {(item.upcoming || item.edited) && (
             <View className="mt-1 flex-row gap-1.5">
-              {item.upcoming && <Tag tone="soft" text="Coming up" />}
+              {item.upcoming && <Tag tone="wait" text="Coming up" />}
               {item.edited && <Tag tone="soft" text="Corrected by you" />}
             </View>
           )}
@@ -188,9 +167,10 @@ export default function RecordsScreen() {
   const data = page.data;
   const pick = (v: RecordView) => { setView(v); setField(null); setType(null); setAdding(false); };
 
-  // Group by year so a long history stays easy to scan.
-  const groups: { year: string; items: RecordItem[] }[] = [];
-  for (const item of data.items) {
+  // Group by year so a long history stays easy to scan. Appointments still to come are first, soonest first.
+  const ahead = view === 'visits' ? data.items.filter((i) => i.upcoming).reverse() : [];
+  const groups: { year: string; items: RecordItem[] }[] = ahead.length > 0 ? [{ year: 'Coming up', items: ahead }] : [];
+  for (const item of data.items.filter((i) => !ahead.includes(i))) {
     const year = item.date?.slice(0, 4) ?? 'No date';
     if (groups.at(-1)?.year !== year) groups.push({ year, items: [] });
     groups.at(-1)!.items.push(item);
@@ -204,7 +184,8 @@ export default function RecordsScreen() {
 
       <View className="gap-2.5 pt-4">
         <ChipRow label="Part of the record">
-          {(Object.keys(viewNames) as RecordView[]).map((v) => <Chip key={v} label={v === 'vaccinations' ? 'Vaccinations' : viewNames[v]} selected={view === v} onPress={() => pick(v)} />)}
+          <Chip label="Everything" selected={view === 'all'} onPress={() => pick('all')} />
+          {recordGroups.map((v) => <Chip key={v} label={recordKinds[v].name} icon={recordKinds[v].icon} selected={view === v} onPress={() => pick(v)} />)}
         </ChipRow>
         <ChipRow label="Time">
           {(Object.keys(sinceNames) as RecordSince[]).map((s) => <Chip key={s} label={sinceNames[s]} selected={since === s} onPress={() => setSince(s)} />)}

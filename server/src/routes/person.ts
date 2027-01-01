@@ -6,6 +6,7 @@ import type { AuthEnv } from '../auth.ts';
 import { asUser, type Db } from '../db.ts';
 import { bad, notFound } from '../errors.ts';
 import { can, listPeople, type Person } from '../people.ts';
+import { documentGroup, documentLabel, foundKinds, groupOf, recordGroups } from '../record-groups.ts';
 import { calendar, localDate } from './week.ts';
 
 export const personRoutes = new Hono<AuthEnv>();
@@ -97,11 +98,12 @@ personRoutes.get('/:id', async (c) => {
     }));
 
     const documents = can(person, 'view_documents') ? (await db.query(
-      `SELECT id, title, original_filename, content_type, source_channel, document_date, created_at, status
-       FROM usra.inbox_items WHERE person_id = $1 AND status <> 'rejected' ORDER BY coalesce(document_date, created_at::date) DESC`,
+      `SELECT id, title, original_filename, content_type, source_channel, document_date, created_at, status, ${foundKinds}
+       FROM usra.inbox_items i WHERE person_id = $1 AND status <> 'rejected' ORDER BY coalesce(document_date, created_at::date) DESC`,
       [person.id])).rows.map((d) => ({
       id: d.id, title: d.title ?? d.original_filename ?? 'Document', contentType: d.content_type, channel: d.source_channel,
       date: d.document_date ? localDate(d.document_date, 'Asia/Qatar') : localDate(d.created_at, 'Asia/Qatar'), status: d.status,
+      group: documentGroup(d.found_kinds), groupLabel: documentLabel(d.found_kinds),
     })) : null;
 
     const coverage = (await db.query(
@@ -156,14 +158,7 @@ personRoutes.put('/:id/allergies', async (c) => {
 // by type, HR8 time filter, IC1 card number on request.
 // ---------------------------------------------------------------------------
 
-const views: Record<string, string[]> = {
-  all: ['test_result', 'immunisation_record', 'visit', 'check_up', 'appointment', 'referral', 'medication', 'prescription_optical',
-    'instruction', 'contact', 'condition', 'observation', 'order', 'coverage', 'renewal'],
-  results: ['test_result'],
-  vaccinations: ['immunisation_record'],
-  visits: ['visit', 'check_up', 'appointment', 'referral'],
-  medicines: ['medication', 'prescription_optical'],
-};
+const views: Record<string, string[]> = { all: Object.values(recordGroups).flat(), ...recordGroups };
 const kindNames: Record<string, string> = {
   test_result: 'Result', immunisation_record: 'Vaccination', visit: 'Visit', check_up: 'Check-up', appointment: 'Appointment',
   referral: 'Referral', medication: 'Medicine', prescription_optical: 'Glasses or lenses', instruction: 'Instruction', contact: 'Contact',
@@ -174,7 +169,7 @@ const sinceDays: Record<string, number | null> = { '3m': 92, '1y': 366, all: nul
 personRoutes.get('/:id/records', async (c) => {
   const userId = c.get('userId');
   const q = z.object({
-    view: z.enum(['all', 'results', 'vaccinations', 'visits', 'medicines']).default('all'),
+    view: z.enum(['all', 'vaccinations', 'visits', 'results', 'medicines', 'other']).default('all'),
     since: z.enum(['3m', '1y', 'all']).default('all'),
     field: z.string().regex(/^[a-z_]{2,40}$/).optional(),
     type: z.string().regex(/^[a-z_]{2,40}$/).optional(),
@@ -216,7 +211,7 @@ personRoutes.get('/:id/records', async (c) => {
       fields: count('medical_field', 'field_name', rows),
       resultTypes: count('result_type', 'type_name', byField.filter((r) => r.kind === 'test_result')),
       items: shown.map((r) => ({
-        id: r.id, kind: r.kind, kindName: kindNames[r.kind] ?? 'Note',
+        id: r.id, kind: r.kind, group: groupOf(r.kind), kindName: kindNames[r.kind] ?? 'Note',
         label: r.value.label ?? r.value.name ?? kindNames[r.kind] ?? 'Note',
         date: r.occurred_on ? localDate(r.occurred_on, 'Asia/Qatar') : null,
         upcoming: !!r.occurred_on && localDate(r.occurred_on, 'Asia/Qatar') > today,
