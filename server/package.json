@@ -13,7 +13,8 @@
     "rag:backfill": "LANGSMITH_TRACING=false tsx --env-file-if-exists=.env src/rag/backfill.ts",
     "mcp": "tsx --env-file-if-exists=.env src/mcp/server.ts",
     "mcp:token": "tsx --env-file-if-exists=.env src/mcp/token.ts",
-    "db:migrate": "tsx src/migrate.ts"
+    "db:migrate": "tsx src/migrate.ts",
+    "demo:refresh": "tsx src/demo-refresh-cli.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.25.0",

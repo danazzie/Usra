@@ -6,6 +6,7 @@ import { authRoutes, requireUser, signOutRoute, type AuthEnv } from './auth.ts';
 import { toHttp } from './errors.ts';
 import { asUser } from './db.ts';
 import { chatRoutes } from './routes/chat.ts';
+import { cronRoutes } from './routes/cron.ts';
 import { taskRoutes } from './routes/tasks.ts';
 import { demoRoutes } from './routes/demo.ts';
 import { eventRoutes } from './routes/events.ts';
@@ -21,6 +22,7 @@ export const app = new Hono<AuthEnv>();
 app.use('*', cors());
 app.get('/health', (c) => c.json({ ok: true }));
 app.route('/auth', authRoutes);
+app.route('/cron', cronRoutes);
 
 // A short signed link from GET /inbox/:id, so an image or PDF viewer can show the file.
 app.get('/files/:id', async (c) => {

@@ -61,6 +61,22 @@ export async function ownerQuery<R extends pg.QueryResultRow>(sql: string, value
   if (!cloudPool) throw new Error('ownerQuery is only for the cloud database');
   return cloudPool.query<R>(sql, values);
 }
+/** Cloud only: one transaction as the database owner, for the demo refresh (src/demo-refresh.ts). */
+export async function ownerTx<T>(fn: (db: Db) => Promise<T>): Promise<T> {
+  if (!cloudPool) throw new Error('ownerTx is only for the cloud database');
+  const client = await cloudPool.connect();
+  try {
+    await client.query('BEGIN');
+    const result = await fn(client);
+    await client.query('COMMIT');
+    return result;
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw error;
+  } finally {
+    client.release();
+  }
+}
 export const inCloud = Boolean(cloudPool);
 
 export async function closeDb() {

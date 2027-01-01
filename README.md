@@ -40,7 +40,7 @@ Sign in as `sara@usra-demo.test` (or `mama@usra-demo.test`). To start the demo o
 
 Every push to `main` deploys to production, and every pull request gets its own preview link. Vercel runs [`scripts/vercel-build.sh`](scripts/vercel-build.sh) (from [`vercel.json`](vercel.json)), which:
 
-- applies new migrations to the database and seeds the demo family once;
+- applies new migrations to the database and seeds the demo family once (a nightly job then keeps its dates current);
 - builds the app's web version, served at `/`;
 - copies the prototype, served at `/prototype`;
 - bundles the server into one function, served at `/api`.
@@ -53,6 +53,7 @@ To set it up once:
    - `USRA_EMBEDDINGS=off`. The 140 MB model doesn't fit in a function, so search uses keywords.
    - `USRA_FAKE_CLAUDE=1`. Nothing is spent. Instead, add `ANTHROPIC_API_KEY` for real reading and chat.
    - Optionally `LANGSMITH_TRACING`, `LANGSMITH_API_KEY` and `LANGSMITH_PROJECT`.
+   - `CRON_SECRET`, Production only: a long random value (`openssl rand -hex 32`). It switches on the nightly refresh of the demo family, below.
 4. Redeploy.
 
 On Vercel:
@@ -61,6 +62,12 @@ On Vercel:
 - Uploaded files are stored in the database (`usra_files.stored_files`), because functions keep no files.
 - An upload's reply waits for the reading to finish.
 - Sign-in codes appear in the project's Vercel logs (**Logs**), as they do in the server window on the Mac. With `USRA_DEMO_CODES=1` (set on the live demo), the two fictional demo accounts, `sara@usra-demo.test` and `mama@usra-demo.test`, get their code on screen instead; every other address still only gets it by email or in the logs.
+- **The demo family starts over every night**, just after midnight in Qatar, so its appointments, deliveries, free clinic times and run-out dates never drift into the past. Vercel Cron calls `/api/cron/demo-refresh`, which empties the one fictional household and seeds it again with today's dates, in a single transaction ([`server/src/demo-refresh.ts`](server/src/demo-refresh.ts)).
+  - Whatever visitors added or changed in the demo family is gone the next day, uploads included. They stay signed in, and the activity log is kept.
+  - No other household's rows are changed. New clinic times are added to the shared fictional directory, and times booked as the demo family become free again.
+  - The address needs `CRON_SECRET`, which only Vercel sends, and does its work at most once a day. Being signed in to the demo is not enough, and without the setting the address is off.
+  - To refresh at once, for example before showing it: run the job from **Settings → Cron Jobs**, or `DATABASE_URL='…' npm --prefix server run demo:refresh` with Neon's connection string, which has no once-a-day limit.
+  - To change what the family looks like, edit `db/seed/`: the next refresh after the deploy picks it up. A new table that belongs to a household also needs a line in [`db/seed/demo_clear.sql`](db/seed/demo_clear.sql).
 - Previews use the same database unless Neon's preview branches are switched on.
 
 ## Status
