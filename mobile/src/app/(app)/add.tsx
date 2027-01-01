@@ -106,7 +106,7 @@ export default function AddScreen() {
       <View className="px-5 pt-8">
         <Text accessibilityRole="header" className="text-start font-bold text-[17px] text-ink">Try a sample</Text>
         <Text className="mb-1 mt-1 text-start font-normal text-sm leading-5 text-ink-2">
-          Made-up letters for the demo family. Usra reads them the same way as your own.
+          Photos of made-up letters for the demo family.
         </Text>
         {samples.data?.samples.map((s) => (
           <Choice key={s.id} icon="doc" label={s.label} disabled={sending}

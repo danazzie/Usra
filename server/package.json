@@ -14,7 +14,8 @@
     "mcp": "tsx --env-file-if-exists=.env src/mcp/server.ts",
     "mcp:token": "tsx --env-file-if-exists=.env src/mcp/token.ts",
     "db:migrate": "tsx src/migrate.ts",
-    "demo:refresh": "tsx src/demo-refresh-cli.ts"
+    "demo:refresh": "tsx src/demo-refresh-cli.ts",
+    "demo:photos": "tsx src/photos/cli.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.25.0",
@@ -27,6 +28,7 @@
     "langsmith": "^0.16.2",
     "mammoth": "^1.13.1",
     "pg": "^8.23.1",
+    "sharp": "^0.35.6",
     "unpdf": "^3.1.0",
     "zod": "^4.6.7"
   },

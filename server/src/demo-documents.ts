@@ -9,6 +9,7 @@ import type { ClientBase } from 'pg';
 
 import { READER_VERSION } from './agents/reader.ts';
 import { addDays, longDate } from './dates.ts';
+import { demoFile } from './photos/index.ts';
 import { chunksFor } from './rag/index.ts';
 
 const HH = '5a5a0000-0000-4000-8000-0000000000aa';
@@ -37,7 +38,7 @@ export function demoDocuments(today: string): DemoDocument[] {
   const allergyVisit = addDays(today, 10), card = addDays(today, 18), skinReview = addDays(today, 1), asthmaReview = addDays(today, 9);
   return [
     {
-      key: 'mama-lab', who: 'mama', state: 'filed', title: 'Lab report, Corniche Medical Laboratory', filename: 'Lab report.txt',
+      key: 'mama-lab', who: 'mama', state: 'filed', title: 'Lab report, Corniche Medical Laboratory', filename: 'Lab report.jpg',
       field: 'general', daysAgo: 20, summary: 'Blood test results for Huda A.: blood count, thyroid and vitamin B12.',
       text: `CORNICHE MEDICAL LABORATORY (DEMO)
 Laboratory report
@@ -61,7 +62,7 @@ Bring this report to your next visit.`,
       ],
     },
     {
-      key: 'mama-medicines', who: 'mama', state: 'filed', title: 'Medicine list, Pearl Family Clinic', filename: 'Medicine list.txt',
+      key: 'mama-medicines', who: 'mama', state: 'filed', title: 'Medicine list, Pearl Family Clinic', filename: 'Medicine list.jpg',
       field: 'cardiology', daysAgo: 95, summary: 'The medicines Huda A. takes, as listed after her heart clinic visit.',
       text: `PEARL FAMILY CLINIC (DEMO)
 Heart clinic - medicine list
@@ -85,7 +86,7 @@ Ask your pharmacist before taking any new medicine, including ones sold without 
       ],
     },
     {
-      key: 'mama-hearing', who: 'mama', state: 'filed', title: 'Hearing aid service plan, Pearl Hearing Care', filename: 'Hearing aid service plan.txt',
+      key: 'mama-hearing', who: 'mama', state: 'filed', title: 'Hearing aid service plan, Pearl Hearing Care', filename: 'Hearing aid service plan.jpg',
       field: 'ear_nose_throat', daysAgo: 190, summary: 'What the service plan for the hearing aids of Huda A. covers.',
       text: `PEARL HEARING CARE (DEMO)
 Service plan
@@ -106,7 +107,7 @@ Lost hearing aids are not covered.`,
       ],
     },
     {
-      key: 'omar-asthma', who: 'omar', state: 'filed', title: 'School asthma letter, Al Nakheel Paediatrics', filename: 'School asthma letter.txt',
+      key: 'omar-asthma', who: 'omar', state: 'filed', title: 'School asthma letter, Al Nakheel Paediatrics', filename: 'School asthma letter.jpg',
       field: 'paediatrics', daysAgo: 45, summary: 'A letter for school about Omar S., his inhaler and his next asthma review.',
       text: `AL NAKHEEL PAEDIATRICS (DEMO)
 Letter for school
@@ -133,7 +134,7 @@ Dr. Rana Haddad`,
       ],
     },
     {
-      key: 'layla-skin', who: 'layla', state: 'filed', title: 'Skin care sheet, Al Nakheel Paediatrics', filename: 'Skin care sheet.txt',
+      key: 'layla-skin', who: 'layla', state: 'filed', title: 'Skin care sheet, Al Nakheel Paediatrics', filename: 'Skin care sheet.jpg',
       field: 'dermatology', daysAgo: 27, summary: 'Skin care instructions for Layla S. and the date of her review.',
       text: `AL NAKHEEL PAEDIATRICS (DEMO)
 Skin care sheet
@@ -156,7 +157,7 @@ Dr. Rana Haddad`,
       ],
     },
     {
-      key: 'sara-insurance', who: 'sara', state: 'filed', title: 'Insurance summary, Doha Health Plus', filename: 'Insurance summary.txt',
+      key: 'sara-insurance', who: 'sara', state: 'filed', title: 'Insurance summary, Doha Health Plus', filename: 'Insurance summary.jpg',
       field: 'general', daysAgo: 60, summary: 'What the Family Gold plan covers, for Sara A. and her children.',
       text: `DOHA HEALTH PLUS (DEMO INSURER)
 Family Gold - summary of cover
@@ -183,7 +184,7 @@ Show your insurance card at reception.`,
       ],
     },
     {
-      key: 'sara-lenses', who: 'sara', state: 'filed', title: 'Contact lens prescription, Doha Optics', filename: 'Contact lens prescription.txt',
+      key: 'sara-lenses', who: 'sara', state: 'filed', title: 'Contact lens prescription, Doha Optics', filename: 'Contact lens prescription.jpg',
       field: 'ophthalmology', daysAgo: 130, summary: 'The contact lens prescription for Sara A.',
       text: `DOHA OPTICS (DEMO)
 Contact lens prescription
@@ -203,7 +204,7 @@ Valid until: ${plain(addDays(ago(130), 365))}`,
       ],
     },
     {
-      key: 'layla-allergy', who: 'layla', state: 'needs_review', title: 'Allergy clinic appointment, Al Wakra Hospital', filename: 'Allergy clinic letter.txt',
+      key: 'layla-allergy', who: 'layla', state: 'needs_review', title: 'Allergy clinic appointment, Al Wakra Hospital', filename: 'Allergy clinic letter.jpg',
       field: 'paediatrics', daysAgo: 1, summary: 'An allergy clinic appointment for Layla S., with what to bring.',
       text: `AL WAKRA HOSPITAL (DEMO)
 Children's allergy clinic
@@ -226,7 +227,7 @@ A hearing check is advised within 8 weeks.`,
       ],
     },
     {
-      key: 'whose-card', who: null, state: 'needs_owner', title: 'Appointment card, West Bay Family Clinic', filename: 'Appointment card.txt',
+      key: 'whose-card', who: null, state: 'needs_owner', title: 'Appointment card, West Bay Family Clinic', filename: 'Appointment card.jpg',
       field: 'general', daysAgo: 0, summary: 'An appointment card with no name on it. Who is it for?',
       text: `WEST BAY FAMILY CLINIC (DEMO)
 Appointment card
@@ -254,22 +255,31 @@ const inDatabase = (db: ClientBase) => async (objectKey: string, data: Buffer) =
   await db.query('INSERT INTO usra_files.stored_files (object_key, data) VALUES ($1, $2)', [objectKey, data]);
 };
 
+/** The day in Qatar, by the database's clock. */
+const qatarDay = async (db: ClientBase) => (await db.query<{ day: string }>(`SELECT (now() AT TIME ZONE 'Asia/Qatar')::date::text AS day`)).rows[0].day;
+
+/** Makes today's photos (src/photos) ahead of time, so that the transaction that needs them stays short. */
+export async function prepareDemoDocuments(db: ClientBase) {
+  for (const d of demoDocuments(await qatarDay(db))) await demoFile(d.key, d.text);
+}
+
 /** db: a connection as the database owner, inside a transaction that the caller commits. */
 export async function addDemoDocuments(db: ClientBase, save: (objectKey: string, data: Buffer) => Promise<void> = inDatabase(db)) {
-  const today = (await db.query<{ day: string }>(`SELECT (now() AT TIME ZONE 'Asia/Qatar')::date::text AS day`)).rows[0].day;
+  const today = await qatarDay(db);
   // Adding a document counts towards the family's plan, which needs to know who is asking.
   await db.query(`SELECT set_config('app.user_id', $1, true)`, [SARA]);
   for (const d of demoDocuments(today)) {
     const id = demoId(d.key), personId = d.who && person[d.who];
-    const objectKey = `${HH}/${id}.txt`, data = Buffer.from(d.text, 'utf8');
+    const { data, type, ext } = await demoFile(d.key, d.text);
+    const objectKey = `${HH}/${id}.${ext}`, filename = d.filename.replace(/jpg$/, ext);
     const documentDate = addDays(today, -d.daysAgo), filed = d.state === 'filed';
     await save(objectKey, data);
     // Newest first in the Inbox; "added" the day after the letter's date, or this morning.
     await db.query(
       `INSERT INTO usra.inbox_items (id, household_id, person_id, uploaded_by_user_id, source_channel, object_key, content_type, byte_size,
                                      content_sha256, original_filename, status, status_reason, title, medical_field, document_date, created_at)
-       VALUES ($1, $2, $3, $4, 'app_upload', $5, 'text/plain', $6, $7, $8, $9, $10, $11, $12, $13::date, now() - make_interval(days => greatest($14::int - 1, 0)))`,
-      [id, HH, personId, SARA, objectKey, data.length, createHash('sha256').update(data).digest(), d.filename, d.state, d.summary, d.title, d.field, documentDate, d.daysAgo]);
+       VALUES ($1, $2, $3, $4, 'app_upload', $5, $15, $6, $7, $8, $9, $10, $11, $12, $13::date, now() - make_interval(days => greatest($14::int - 1, 0)))`,
+      [id, HH, personId, SARA, objectKey, data.length, createHash('sha256').update(data).digest(), filename, d.state, d.summary, d.title, d.field, documentDate, d.daysAgo, type]);
     for (const [i, f] of d.found.entries()) {
       const itemId = demoId(`${d.key}:${i}`);
       const payload = { label: f.label, date: f.date ?? null, time: f.time ?? null, end_time: null, place: f.place ?? null, details: f.details ?? null, due_within_days: f.recommendedWithin ?? null };

@@ -54,7 +54,7 @@ To set it up once:
 3. In **Settings → Environment Variables**, add:
    - `USRA_EMBEDDINGS=off`. The 140 MB model doesn't fit in a function, so search uses keywords.
    - `USRA_FAKE_CLAUDE=1`. Nothing is spent. Instead, add `ANTHROPIC_API_KEY` for real reading and chat.
-   - For real chat answers within limits, keep `USRA_FAKE_CLAUDE=1` and add, for Production only, `USRA_LIVE_CHAT=1` and an `ANTHROPIC_API_KEY` made for the demo, with its own spending limit in the Anthropic Console. Reading documents stays canned. See [`server/src/live-chat.ts`](server/src/live-chat.ts) for the settings: 40 questions a day for everyone together (`USRA_CHAT_DAILY`), $4 in all (`USRA_CHAT_TOTAL_USD`), Sonnet 5.5 (`USRA_CHAT_MODEL`). When a limit is reached the chat says so; emergencies are still answered.
+   - For real chat answers within limits, keep `USRA_FAKE_CLAUDE=1` and add, for Production only, `USRA_LIVE_CHAT=1` and an `ANTHROPIC_API_KEY` made for the demo, with its own spending limit in the Anthropic Console. Reading documents stays off: the four samples show a reading written by hand, and a visitor's own file is kept but not read. See [`server/src/live-chat.ts`](server/src/live-chat.ts) for the settings: 40 questions a day for everyone together (`USRA_CHAT_DAILY`), $4 in all (`USRA_CHAT_TOTAL_USD`), Sonnet 5.5 (`USRA_CHAT_MODEL`). When a limit is reached the chat says so; emergencies are still answered.
    - Optionally `OPENAI_API_KEY`, to record voice notes: OpenAI turns the sound into text and Usra doesn't keep the recording. Without it people type their note or try a sample. With `USRA_LIVE_CHAT=1`, sorting a visitor's own note counts towards the same limits as the chat; the sample notes cost nothing. Set a spending limit on the key.
    - Optionally `LANGSMITH_TRACING`, `LANGSMITH_API_KEY` and `LANGSMITH_PROJECT`.
    - `CRON_SECRET`, Production only: a long random value (`openssl rand -hex 32`). It switches on the nightly refresh of the demo family, below.
@@ -71,6 +71,7 @@ On Vercel:
   - No other household's rows are changed. New clinic times are added to the shared fictional directory, and times booked as the demo family become free again.
   - The address needs `CRON_SECRET`, which only Vercel sends, and does its work at most once a day. Being signed in to the demo is not enough, and without the setting the address is off.
   - To refresh at once, for example before showing it: run the job from **Settings → Cron Jobs**, or `DATABASE_URL='…' npm --prefix server run demo:refresh` with Neon's connection string, which has no once-a-day limit.
+  - The letters are added as phone photos, drawn that night with that day's dates ([`server/src/photos/`](server/src/photos/)): vector text on an angled sheet, with folds, shadow and grain. No image model is used, so the words are exact, and each says it is a demo. To save today's set as files: `npm --prefix server run demo:photos` (into `demo-photos/`).
   - To change what the family looks like, edit `db/seed/`, or [`server/src/demo-documents.ts`](server/src/demo-documents.ts) for its letters and reports: the next refresh after the deploy picks it up. A new table that belongs to a household also needs a line in [`db/seed/demo_clear.sql`](db/seed/demo_clear.sql).
 - Previews use the same database unless Neon's preview branches are switched on.
 

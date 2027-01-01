@@ -15,6 +15,7 @@ node_modules/
 .localdb/
 server/storage/
 server/.models/
+demo-photos/
 
 # The fictional sample documents the evals read
 !server/evals/documents/*.pdf
